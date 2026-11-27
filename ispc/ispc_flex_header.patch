@@ -44,10 +44,13 @@
  # builtin target is created in GenerateBuiltins.cmake
 --- a/src/module.cpp
 +++ b/src/module.cpp
-@@ -16,6 +16,7 @@
+@@ -16,6 +16,10 @@
  #include "func.h"
  #include "ispc_version.h"
  #include "llvmutil.h"
++#ifdef ISPC_HOST_IS_WINDOWS
++#define YY_NO_UNISTD_H 1
++#endif
 +#include "lex.h"
  #include "opt.h"
  #include "stmt.h"
