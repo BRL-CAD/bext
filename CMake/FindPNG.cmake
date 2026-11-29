@@ -187,9 +187,33 @@ if(ZLIB_FOUND)
   endif ()
 endif()
 
+if(PNG_LIBRARY AND PNG_PNG_INCLUDE_DIR AND ZLIB_FOUND)
+  include("${CMAKE_CURRENT_LIST_DIR}/CheckImageCodecs.cmake")
+  bext_check_image_codec(PNG_CODEC_USABLE "${PNG_INCLUDE_DIRS}" "${PNG_LIBRARIES}" "${PNG_DEFINITIONS}" [[
+    #include <png.h>
+    int main(void) {
+      png_structp reader = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+      png_infop info = png_create_info_struct(reader);
+      png_set_read_fn(reader, NULL, NULL);
+      png_set_interlace_handling(reader);
+      png_read_info(reader, info);
+      png_read_update_info(reader, info);
+      png_destroy_read_struct(&reader, &info, NULL);
+      png_structp writer = png_create_write_struct(PNG_LIBPNG_VER_STRING, NULL, NULL, NULL);
+      info = png_create_info_struct(writer);
+      png_set_write_fn(writer, NULL, NULL, NULL);
+      png_write_info(writer, info);
+      png_destroy_write_struct(&writer, &info);
+      return 0;
+    }
+  ]])
+else()
+  set(PNG_CODEC_USABLE FALSE)
+endif()
+
 include(FindPackageHandleStandardArgs)
 find_package_handle_standard_args(PNG
-  REQUIRED_VARS PNG_LIBRARY PNG_PNG_INCLUDE_DIR
+  REQUIRED_VARS PNG_LIBRARY PNG_PNG_INCLUDE_DIR PNG_CODEC_USABLE
   VERSION_VAR PNG_VERSION_STRING)
 
 # Local Variables:

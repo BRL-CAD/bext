@@ -141,6 +141,11 @@ if (ENABLE_QT)
 
   RegisterDeps(Qt6)
 
+  include("${CMAKE_CURRENT_SOURCE_DIR}/qt_dependencies.cmake")
+  set(QT_CODEC_CACHE_FILE "${CMAKE_CURRENT_BINARY_DIR}/qt_codec_cache.cmake")
+  bext_qt_dependency_cache("${QT_CODEC_CACHE_FILE}")
+  file(SHA256 "${QT_CODEC_CACHE_FILE}" qt_codec_cache_hash)
+
   if (isMultiConfig)
     set(CBT $<CONFIG>)
   else (isMultiConfig)
@@ -193,7 +198,7 @@ if (ENABLE_QT)
   file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake"
     qt_runtime_script_hash)
   string(SHA256 QT_CONFIG_SIGNATURE
-    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${CMAKE_BUILD_TYPE}")
+    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}")
 
   set(QT_SOURCE_ARGUMENTS SOURCE_DIR "${QT_SOURCE_DIR}")
   if (QT_EXTRA_PATCHES)

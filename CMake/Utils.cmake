@@ -192,6 +192,13 @@ endfunction(git_submodule_init path)
 # the components directly specified by the user to BRL-CAD's configure.
 ###############################################################################
 function(cad_enable pname components)
+  # Older configurations exported an unset preference as an empty cache
+  # entry.  Restore automatic selection without changing explicit OFFs.
+  if (DEFINED ENABLE_${pname} AND "${ENABLE_${pname}}" STREQUAL "")
+    unset(ENABLE_${pname} CACHE)
+    unset(ENABLE_${pname})
+    unset(ENABLE_${pname} PARENT_SCOPE)
+  endif ()
   # Explicit local-build exclusions take precedence over component selection
   # and ENABLE_ALL. Keep the preference in the cache across reconfigures.
   if (DISABLE_${pname})
@@ -238,8 +245,12 @@ function(cad_enable pname components)
   bext_enable_all_default(${pname} ${pname})
 
   # Final decision
-  set(ENABLE_${pname} ${ENABLE_${pname}} PARENT_SCOPE)
-  set(DISABLE_${pname} ${DISABLE_${pname}} PARENT_SCOPE)
+  if (DEFINED ENABLE_${pname})
+    set(ENABLE_${pname} ${ENABLE_${pname}} PARENT_SCOPE)
+  endif ()
+  if (DEFINED DISABLE_${pname})
+    set(DISABLE_${pname} ${DISABLE_${pname}} PARENT_SCOPE)
+  endif ()
 endfunction(cad_enable pname components)
 
 ###############################################################################

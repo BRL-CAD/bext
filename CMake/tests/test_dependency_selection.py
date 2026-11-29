@@ -167,6 +167,14 @@ message(STATUS "PROVENANCE=${urls}|${revisions}")
         self.configure('OFF', '-UBRLCAD_COMPONENTS')
         self.assertRegex((self.build / 'CMakeCache.txt').read_text(), r'ENABLE_PROBE:[^=\n]+=OFF')
 
+    def test_missing_system_dependency_enables_local_build_by_default(self):
+        self.component_wrapper(local=False)
+        self.configure('ON')
+
+    def test_empty_legacy_preference_restores_automatic_selection(self):
+        self.component_wrapper(local=False)
+        self.configure('ON', '-DENABLE_PROBE:BOOL=')
+
     def test_component_exclusions_do_not_become_cached_package_preferences(self):
         self.component_wrapper(local=False)
         self.configure('OFF', '-DBRLCAD_COMPONENTS=other')

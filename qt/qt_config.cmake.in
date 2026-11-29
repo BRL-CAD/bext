@@ -16,6 +16,7 @@ list(APPEND CONFIG_EXTRA_OPTS
   -nomake tests
 )
 list(APPEND QT_CMAKE_OPTS
+  "-C@QT_CODEC_CACHE_FILE@"
   "-DQT_BUILD_EXAMPLES=OFF"
   "-DQT_BUILD_TESTS=OFF"
   "-DFEATURE_developer_build=OFF"
