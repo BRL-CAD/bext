@@ -36,8 +36,13 @@ if (ENABLE_GDAL)
     list(APPEND GDAL_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/gdal_mingw_cad_include.patch")
   endif ()
+  set(GDAL_CMAKE_MODULES
+    "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake"
+    "${PROJECT_SOURCE_DIR}/CMake/FindPNG.cmake"
+    "${PROJECT_SOURCE_DIR}/CMake/CheckImageCodecs.cmake")
   git_submodule_init(gdal CMakeLists.txt
     PATCH_FILES ${GDAL_PATCH_FILES}
+    INPUT_FILES ${GDAL_CMAKE_MODULES}
     PATCH_COMMAND_VAR GDAL_PATCH_COMMAND)
 
   RegisterDeps(GDAL)
@@ -56,8 +61,7 @@ if (ENABLE_GDAL)
     URL "${CMAKE_CURRENT_SOURCE_DIR}/gdal"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     PATCH_COMMAND ${GDAL_PATCH_COMMAND}
-    COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/cmake/modules/packages/FindZLIB.cmake
-    COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindPNG.cmake;<SOURCE_DIR>/cmake/modules/packages/FindPNG.cmake
+    COMMAND ${CMAKE_COMMAND} -E copy ${GDAL_CMAKE_MODULES} "<SOURCE_DIR>/cmake/modules/packages/"
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     ${_gdal_platform_options}
