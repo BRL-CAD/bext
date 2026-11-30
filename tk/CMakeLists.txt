@@ -46,6 +46,17 @@ if (BEXT_XMIN_ROOT AND NOT DISABLE_TCL AND NOT DISABLE_TK)
   endif ()
 endif ()
 
+if (BEXT_X11_INCLUDE_DIR AND NOT DISABLE_TCL AND NOT DISABLE_TK)
+  foreach (tk_x11_configure_arg
+      "--x-includes=${BEXT_X11_INCLUDE_DIR}"
+      "--x-libraries=${BEXT_X11_LIBRARY_DIR}")
+    list(FIND TK_CONFIGURE_ARGS "${tk_x11_configure_arg}" tk_x11_arg_index)
+    if (tk_x11_arg_index EQUAL -1)
+      list(APPEND TK_CONFIGURE_ARGS "${tk_x11_configure_arg}")
+    endif ()
+  endforeach ()
+endif ()
+
 # Tcl selection happens first because a missing system Itk requires the whole
 # implementation-coupled stack to be bundled.  Guard that earlier decision so
 # no later option combination can silently select an unvalidated system Tk.

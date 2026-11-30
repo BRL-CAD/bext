@@ -415,3 +415,18 @@ Git's long path handling when it checks out submodules.
 # macOS
 
 Assuming XCode is installed, good to go.
+
+Bundled Tk builds also need X11 headers and libraries, for example Homebrew's
+`libx11` or XQuartz.  Tk's `configure` only searches the default X11
+locations, so it misses Homebrew on Apple Silicon (`/opt/homebrew`).  Pass the
+directories explicitly:
+
+```sh
+cmake -S /path/to/bext -B /path/to/bext-build \
+  -DBEXT_X11_INCLUDE_DIR=/opt/homebrew/include \
+  -DBEXT_X11_LIBRARY_DIR=/opt/homebrew/lib
+```
+
+A parent build such as BRL-CAD can pass these from its own X11 detection so
+every dependency uses the same X11.  The two must be set together, and cannot
+be combined with `BEXT_XMIN_ROOT`.
