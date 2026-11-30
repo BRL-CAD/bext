@@ -20,12 +20,15 @@
      endif()
  
  if (NOT X86_ENABLED AND NOT ARM_ENABLED AND NOT RISCV_ENABLED AND NOT WASM_ENABLED AND NOT XE_ENABLED)
-@@ -1008,13 +1011,13 @@
+@@ -1008,13 +1011,19 @@
  
  add_library(frontend OBJECT EXCLUDE_FROM_ALL ${FRONTEND_SOURCES})
  configure_ispc_obj(frontend)
 -add_dependencies(frontend generate-parser)
 +add_dependencies(frontend generate-parser generate-lexer)
++if (WIN32)
++    target_compile_definitions(frontend PRIVATE YY_NO_UNISTD_H)
++endif()
  
  if (ISPC_LIBRARY)
      add_library(frontend-lib OBJECT EXCLUDE_FROM_ALL ${FRONTEND_SOURCES})
@@ -33,6 +36,9 @@
      target_compile_definitions(frontend-lib PRIVATE ISPC_IS_LIBRARY)
 -    add_dependencies(frontend-lib generate-parser)
 +    add_dependencies(frontend-lib generate-parser generate-lexer)
++    if (WIN32)
++        target_compile_definitions(frontend-lib PRIVATE YY_NO_UNISTD_H)
++    endif()
  endif()
  
  # builtin target is created in GenerateBuiltins.cmake
