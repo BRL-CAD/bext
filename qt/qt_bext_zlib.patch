@@ -1,13 +1,15 @@
 --- a/cmake/FindWrapSystemZLIB.cmake
 +++ b/cmake/FindWrapSystemZLIB.cmake
-@@ -16,7 +16,12 @@
+@@ -16,7 +16,14 @@
      set(WrapSystemZLIB_FOUND ON)
  
      add_library(WrapSystemZLIB::WrapSystemZLIB INTERFACE IMPORTED)
 -    if(APPLE)
 +    if(APPLE AND BEXT_ZLIB_LIBRARY_NAME)
-+        # bext's bundled zlib uses prefixed symbols and a matching renamed
-+        # library. Keep the relocatable link form while selecting that archive.
++        # bext's prefixed zlib needs its matching headers. Preserve Qt's
++        # relocatable link form while selecting the renamed library.
++        target_include_directories(WrapSystemZLIB::WrapSystemZLIB INTERFACE
++                                   ${ZLIB_INCLUDE_DIRS})
 +        target_link_libraries(WrapSystemZLIB::WrapSystemZLIB INTERFACE
 +                              "-l${BEXT_ZLIB_LIBRARY_NAME}")
 +    elseif(APPLE)
