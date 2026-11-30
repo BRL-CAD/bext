@@ -3,14 +3,6 @@ bext_enable(ZSTD)
 
 if (ENABLE_ZSTD)
 
-  bext_package_group(
-    NAME zstd_cli
-    CATEGORY AUXILIARY_TOOL
-    PATTERNS
-    "(^|/)(bin|libexec)/(pzstd|unzstd|zstd|zstdcat|zstdgrep|zstdless)([.]exe)?$"
-    "(^|/)share/man/man1/(pzstd|unzstd|zstd|zstdcat|zstdgrep|zstdless)[.]1$"
-  )
-
   git_submodule_init(zstd LICENSE)
 
   RegisterDeps(ZSTD)
@@ -25,7 +17,9 @@ if (ENABLE_ZSTD)
     -DZ_PREFIX_STR=${Z_PREFIX_STR}
     -DBIN_DIR=${BIN_DIR}
     -DLIB_DIR=${LIB_DIR}
+    -DZSTD_BUILD_PROGRAMS=OFF
     -DZSTD_BUILD_SHARED=OFF
+    -DZSTD_BUILD_TESTS=OFF
     -DBUILD_SHARED_LIBS=${BUILD_SHARED_LIBS}
     -DBUILD_STATIC_LIBS=${BUILD_STATIC_LIBS}
     -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}

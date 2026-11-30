@@ -3,14 +3,6 @@ bext_enable(EXPAT)
 
 if (ENABLE_EXPAT)
 
-  bext_package_group(
-    NAME expat_cli
-    CATEGORY AUXILIARY_TOOL
-    PATTERNS
-    "(^|/)(bin|libexec)/xmlwf([.]exe)?$"
-    "(^|/)share/man/man1/xmlwf[.]1$"
-  )
-
   set(EXPAT_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/expat.patch")
   git_submodule_init(libexpat expat/CMakeLists.txt
     PATCH_FILES ${EXPAT_PATCH_FILES}
@@ -25,6 +17,11 @@ if (ENABLE_EXPAT)
     PATCH_COMMAND ${EXPAT_PATCH_COMMAND}
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
+    -DEXPAT_BUILD_DOCS=OFF
+    -DEXPAT_BUILD_EXAMPLES=OFF
+    -DEXPAT_BUILD_FUZZERS=OFF
+    -DEXPAT_BUILD_TESTS=OFF
+    -DEXPAT_BUILD_TOOLS=OFF
     -DEXPAT_SHARED_LIBS=ON
     -DBIN_DIR=${BIN_DIR}
     -DLIB_DIR=${LIB_DIR}
