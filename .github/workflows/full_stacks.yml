@@ -72,6 +72,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install \
+            gperf \
             libfontconfig1-dev libfreetype6-dev libgl-dev libinput-dev \
             libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxi-dev \
             libxrender-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev \
@@ -110,8 +111,8 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         env:
-          CC: ${{ runner.os == 'macOS' && 'clang' || 'gcc' }}
-          CXX: ${{ runner.os == 'macOS' && 'clang++' || 'g++' }}
+          CC: ${{ runner.os == 'macOS' && '/usr/bin/clang' || 'gcc' }}
+          CXX: ${{ runner.os == 'macOS' && '/usr/bin/clang++' || 'g++' }}
         run: |
           # Unix toolchains do not select a separate Debug CRT, so their
           # packaged LLVM builds remain ABI-compatible with Debug consumers.
