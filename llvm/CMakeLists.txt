@@ -12,12 +12,18 @@ if (ENABLE_LLVM)
     list(APPEND LLVM_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/llvm_icx_repl.patch")
   endif ()
+  set(LLVM_INPUT_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/llvm_distribution.cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/llvm_targets.cmake"
+  )
   if (LLVM_PATCH_FILES)
     git_submodule_init(llvm-project llvm/CMakeLists.txt
       PATCH_FILES ${LLVM_PATCH_FILES}
+      INPUT_FILES ${LLVM_INPUT_FILES}
       PATCH_COMMAND_VAR LLVM_PATCH_COMMAND)
   else ()
-    git_submodule_init(llvm-project llvm/CMakeLists.txt)
+    git_submodule_init(llvm-project llvm/CMakeLists.txt
+      INPUT_FILES ${LLVM_INPUT_FILES})
   endif ()
 
   RegisterDeps(LLVM)
@@ -26,6 +32,21 @@ if (ENABLE_LLVM)
     -DLLVM_PARALLEL_COMPILE_JOBS=${BEXT_BUILD_JOBS}
     -DLLVM_PARALLEL_LINK_JOBS=${BEXT_LINK_JOBS}
     -DLLVM_PARALLEL_TABLEGEN_JOBS=${BEXT_BUILD_JOBS}
+  )
+  set(LLVM_GENERATOR_ARGS)
+  set(LLVM_GENERATOR_CMAKE_ARGS)
+  get_property(LLVM_PARENT_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if (LLVM_PARENT_MULTI_CONFIG)
+    find_program(LLVM_NINJA_EXECUTABLE ninja REQUIRED)
+    list(APPEND LLVM_GENERATOR_ARGS CMAKE_GENERATOR Ninja)
+    list(APPEND LLVM_GENERATOR_CMAKE_ARGS
+      -DCMAKE_MAKE_PROGRAM=${LLVM_NINJA_EXECUTABLE})
+  endif ()
+  set(LLVM_DISTRIBUTION_COMMANDS
+    BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR>
+      --target distribution
+    INSTALL_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR>
+      --target install-distribution
   )
   set(llvm_tool_pattern
     "^bin/(amdgpu-arch|clang[^/]*|llvm-[^/]*|nvptx-arch)([.]exe)?$")
@@ -46,22 +67,27 @@ if (ENABLE_LLVM)
     # LLVM doesn't accept an empty CMAKE_BUILD_TYPE
     get_property(isMultiConfig GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
     set(BUILD_TYPE_SPECIFIER)
-    if (NOT isMultiConfig)
+    if (isMultiConfig)
+      set(BUILD_TYPE_SPECIFIER "-DCMAKE_BUILD_TYPE=$<CONFIG>")
+    else ()
       if (NOT CMAKE_BUILD_TYPE)
 	set(BUILD_TYPE_SPECIFIER "-DCMAKE_BUILD_TYPE=Release")
       else (NOT CMAKE_BUILD_TYPE)
 	set(BUILD_TYPE_SPECIFIER "-DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}")
       endif (NOT CMAKE_BUILD_TYPE)
-    endif (NOT isMultiConfig)
+    endif ()
 
     ExternalProject_Add(LLVM_BLD
       URL "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project"
       SOURCE_SUBDIR llvm
+      ${LLVM_GENERATOR_ARGS}
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${LLVM_PATCH_COMMAND}
       COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/cmake/Modules/FindZLIB.cmake
       CMAKE_ARGS
       -C ${CMAKE_CURRENT_SOURCE_DIR}/llvm_targets.cmake
+      -C ${CMAKE_CURRENT_SOURCE_DIR}/llvm_distribution.cmake
+      ${LLVM_GENERATOR_CMAKE_ARGS}
       ${BUILD_TYPE_SPECIFIER}
       $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
       $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
@@ -101,6 +127,7 @@ if (ENABLE_LLVM)
       # whole argument lets CMake consume the quotes as delimiters.
       "-DCMAKE_CXX_FLAGS_DEBUG=$<$<CONFIG:Debug>:/DEBUG:NONE>"
       "-DCMAKE_EXE_LINKER_FLAGS_DEBUG=$<$<CONFIG:Debug>:/DEBUG:NONE /INCREMENTAL:NO>"
+      ${LLVM_DISTRIBUTION_COMMANDS}
       LOG_CONFIGURE ${EXT_BUILD_QUIET}
       LOG_BUILD ${EXT_BUILD_QUIET}
       LOG_INSTALL ${EXT_BUILD_QUIET}
@@ -116,11 +143,14 @@ if (ENABLE_LLVM)
     ExternalProject_Add(LLVM_BLD
       URL "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project"
       SOURCE_SUBDIR llvm
+      ${LLVM_GENERATOR_ARGS}
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${LLVM_PATCH_COMMAND}
       COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/cmake/Modules/FindZLIB.cmake
       CMAKE_ARGS
       -C ${CMAKE_CURRENT_SOURCE_DIR}/llvm_targets.cmake
+      -C ${CMAKE_CURRENT_SOURCE_DIR}/llvm_distribution.cmake
+      ${LLVM_GENERATOR_CMAKE_ARGS}
       -DCMAKE_BUILD_TYPE=Release
       $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
       $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
@@ -151,6 +181,7 @@ if (ENABLE_LLVM)
       -DCMAKE_INSTALL_PREFIX=${CMAKE_BUNDLE_INSTALL_PREFIX}
       -DCMAKE_INSTALL_LIBDIR:PATH=${LIB_DIR}
       -DCMAKE_INSTALL_RPATH=${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}
+      ${LLVM_DISTRIBUTION_COMMANDS}
       LOG_CONFIGURE ${EXT_BUILD_QUIET}
       LOG_BUILD ${EXT_BUILD_QUIET}
       LOG_INSTALL ${EXT_BUILD_QUIET}
