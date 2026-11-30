@@ -1,0 +1,31 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1474,27 +1474,6 @@ write_basic_package_version_file(
+ )
+ install(FILES ${PCRE2_CONFIG_OUT} ${PCRE2_CONFIG_VERSION_OUT} DESTINATION ${PCRE2_INSTALL_CMAKEDIR})
+ 
+-file(GLOB html ${PROJECT_SOURCE_DIR}/doc/html/*.html ${PROJECT_SOURCE_DIR}/doc/html/*.txt)
+-file(
+-  GLOB txts
+-  ${PROJECT_SOURCE_DIR}/doc/*.txt
+-  AUTHORS.md
+-  COPYING
+-  ChangeLog
+-  LICENCE.md
+-  NEWS
+-  README
+-  SECURITY.md
+-  SUPPORT-LIFECYCLE.md
+-)
+-file(GLOB man1 ${PROJECT_SOURCE_DIR}/doc/*.1)
+-file(GLOB man3 ${PROJECT_SOURCE_DIR}/doc/*.3)
+-
+-install(FILES ${man1} DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+-install(FILES ${man3} DESTINATION ${CMAKE_INSTALL_MANDIR}/man3)
+-install(FILES ${txts} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2)
+-install(FILES ${html} DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/pcre2/html)
+-
+ if(MSVC AND INSTALL_MSVC_PDB)
+   install(
+     FILES ${DLL_PDB_FILES}

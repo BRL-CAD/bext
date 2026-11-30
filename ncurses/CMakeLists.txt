@@ -30,7 +30,7 @@ if (NOT WIN32)
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       #PATCH_COMMAND ${PATCH_EXECUTABLE};-E;-p1;${PATCH_OPTIONS};-i;${CMAKE_CURRENT_SOURCE_DIR}/ncurses.patch
       #CONFIGURE_COMMAND ${NCURSES_SRC_DIR}/autogen.sh
-      CONFIGURE_COMMAND ${NCURSES_SRC_DIR}/configure --with-shared --enable-rpath --prefix=${CMAKE_BUNDLE_INSTALL_PREFIX}
+      CONFIGURE_COMMAND ${NCURSES_SRC_DIR}/configure --with-shared --enable-rpath --without-tests --prefix=${CMAKE_BUNDLE_INSTALL_PREFIX}
       BUILD_COMMAND ${BEXT_MAKE_COMMAND} -j${pcnt}
       INSTALL_COMMAND ${BEXT_MAKE_COMMAND} -j1 install
       DEPENDS ${ZLIB_TARGET}

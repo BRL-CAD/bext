@@ -10,7 +10,7 @@ diff -Naur astyle/AStyle/CMakeLists.txt ASTYLE_BLD/AStyle/CMakeLists.txt
  
  # Linux Soname Version
  set(MAJORVER 3)
-@@ -72,151 +74,13 @@
+@@ -72,151 +74,9 @@
      target_compile_options(astyle PRIVATE /utf-8)
  endif()
  
@@ -116,10 +116,6 @@ diff -Naur astyle/AStyle/CMakeLists.txt ASTYLE_BLD/AStyle/CMakeLists.txt
 +       ARCHIVE DESTINATION lib
 +       RUNTIME DESTINATION bin
 +       )
-+install(FILES ${DOCS} DESTINATION share/doc/astyle/html)
-+if (MAN)
-+       INSTALL(FILES ${MAN} DESTINATION man/man1)
-+endif (MAN)
  
 -# Set output file names if different than 'astyle'
 -if(BUILD_JAVA_LIBS)

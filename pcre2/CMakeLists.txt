@@ -11,13 +11,17 @@ endif ()
 set(ENABLE_PCRE2 "${ENABLE_PCRE2}" CACHE BOOL "Enable PCRE2 build")
 
 if (ENABLE_PCRE2)
-  git_submodule_init(pcre2 CMakeLists.txt)
+  set(PCRE2_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/pcre2_no_docs.patch")
+  git_submodule_init(pcre2 CMakeLists.txt
+    PATCH_FILES ${PCRE2_PATCH_FILES}
+    PATCH_COMMAND_VAR PCRE2_PATCH_COMMAND)
 
   RegisterDeps(PCRE2)
 
   ExternalProject_Add(PCRE2_BLD
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/pcre2"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
+    PATCH_COMMAND ${PCRE2_PATCH_COMMAND}
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     -DBUILD_SHARED_LIBS=ON
