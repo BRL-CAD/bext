@@ -386,6 +386,28 @@ if (BEXT_XMIN_ROOT)
   set(BEXT_XMIN_ROOT "${BEXT_XMIN_ROOT}" CACHE PATH "Installed Xmin SDK used by bundled Tk and Qt" FORCE)
 endif ()
 
+# A caller that has already selected a system X11 (BRL-CAD passes its FindX11
+# results) supplies its directories here.  Dependencies with their own X11
+# search, such as Tk's autoconf, would otherwise miss installations outside
+# the default locations or select a different X11 than the caller's build.
+set(BEXT_X11_INCLUDE_DIR "" CACHE PATH "System X11 include directory used by bundled Tk")
+set(BEXT_X11_LIBRARY_DIR "" CACHE PATH "System X11 library directory used by bundled Tk")
+if (BEXT_X11_INCLUDE_DIR OR BEXT_X11_LIBRARY_DIR)
+  if (NOT BEXT_X11_INCLUDE_DIR OR NOT BEXT_X11_LIBRARY_DIR)
+    message(FATAL_ERROR "BEXT_X11_INCLUDE_DIR and BEXT_X11_LIBRARY_DIR must be set together")
+  endif ()
+  if (BEXT_XMIN_ROOT)
+    message(FATAL_ERROR "A system X11 cannot be combined with BEXT_XMIN_ROOT")
+  endif ()
+  foreach (x11_dir_var BEXT_X11_INCLUDE_DIR BEXT_X11_LIBRARY_DIR)
+    if (NOT IS_DIRECTORY "${${x11_dir_var}}")
+      message(FATAL_ERROR "${x11_dir_var} is not a directory: ${${x11_dir_var}}")
+    endif ()
+    file(REAL_PATH "${${x11_dir_var}}" x11_dir_real)
+    set_property(CACHE ${x11_dir_var} PROPERTY VALUE "${x11_dir_real}")
+  endforeach ()
+endif ()
+
 
 ###############################################################################
 # Applying patch files cross platform is a challenging problem due to the
