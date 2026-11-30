@@ -1,0 +1,148 @@
+# Manually exercise complete appleseed and OSPRay dependency stacks without
+# publishing artifacts. Each matrix entry is an independent job with its own
+# GitHub-hosted runner timeout.
+name: Full dependency stacks
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        required: true
+        default: All
+        type: choice
+        options:
+          - All
+          - Ubuntu
+          - Windows
+          - macOS
+      build_type:
+        description: Configuration to build
+        required: true
+        default: Both
+        type: choice
+        options:
+          - Both
+          - Debug
+          - Release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} ${{ matrix.build_type }}
+    runs-on: ${{ matrix.platform == 'Ubuntu' && 'ubuntu-24.04' || matrix.platform == 'Windows' && 'windows-2025' || 'macos-15' }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        platform: ${{ inputs.platform == 'All' && fromJSON('["Ubuntu","Windows","macOS"]') || fromJSON(format('["{0}"]', inputs.platform)) }}
+        build_type: ${{ inputs.build_type == 'Both' && fromJSON('["Debug","Release"]') || fromJSON(format('["{0}"]', inputs.build_type)) }}
+    steps:
+      - name: Setup - CMake
+        uses: lukka/get-cmake@latest
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add github workspace to path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_PATH -Value $env:GITHUB_WORKSPACE
+
+      - name: Add msbuild to PATH
+        if: runner.os == 'Windows'
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Add cl.exe to PATH
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Setup - Ubuntu
+        if: runner.os == 'Linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install \
+            libfontconfig1-dev libfreetype6-dev libgl-dev libinput-dev \
+            libx11-dev libx11-xcb-dev libxext-dev libxfixes-dev libxi-dev \
+            libxrender-dev libxcb1-dev libxcb-cursor-dev libxcb-glx0-dev \
+            libxcb-keysyms1-dev libxcb-image0-dev libxcb-shm0-dev \
+            libxcb-icccm4-dev libxcb-sync-dev libxcb-xfixes0-dev \
+            libxcb-shape0-dev libxcb-randr0-dev libxcb-render-util0-dev \
+            libxcb-util-dev libxcb-xinerama0-dev libxcb-xkb-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev
+          if [[ '${{ matrix.build_type }}' == Debug ]]; then
+            sudo apt-get install clang-18 libclang-18-dev llvm-18-dev
+            llvm_root=/usr/lib/llvm-18
+            test -x "$llvm_root/bin/llvm-config"
+            echo "$llvm_root/bin" >> "$GITHUB_PATH"
+            echo "LLVM_ROOT=$llvm_root" >> "$GITHUB_ENV"
+            echo "CMAKE_PREFIX_PATH=$llvm_root" >> "$GITHUB_ENV"
+          fi
+          sudo apt-get clean
+
+      - name: Setup - macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew install xquartz --cask
+          if [[ '${{ matrix.build_type }}' == Debug ]]; then
+            llvm_root="$(brew --prefix llvm@18)"
+            test -x "$llvm_root/bin/llvm-config"
+            echo "$llvm_root/bin" >> "$GITHUB_PATH"
+            echo "LLVM_ROOT=$llvm_root" >> "$GITHUB_ENV"
+            echo "CMAKE_PREFIX_PATH=$llvm_root" >> "$GITHUB_ENV"
+          fi
+
+      - name: Validate source metadata before building
+        uses: ./.github/actions/validate-source-sbom
+
+      - name: Configure
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          CC: ${{ runner.os == 'macOS' && 'clang' || 'gcc' }}
+          CXX: ${{ runner.os == 'macOS' && 'clang++' || 'g++' }}
+        run: |
+          # Unix toolchains do not select a separate Debug CRT, so their
+          # packaged LLVM builds remain ABI-compatible with Debug consumers.
+          system_llvm=()
+          if [[ '${{ matrix.build_type }}' == Debug ]]; then
+            system_llvm=(-DENABLE_LLVM=OFF "-DLLVM_ROOT=$LLVM_ROOT")
+          fi
+          cmake --preset 'everything/${{ matrix.build_type }}' -B build -G Ninja \
+            -DBEXT_DISCARD_WORK=ON -DBEXT_BUILD_JOBS=2 -DBEXT_LINK_JOBS=1 \
+            -DGIT_SHALLOW_CLONE=ON -DEXT_BUILD_VERBOSE=ON \
+            "-DCMAKE_INSTALL_PREFIX=$RUNNER_TEMP/bext_output" \
+            "${system_llvm[@]}"
+
+      - name: Configure
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # MSVC Debug consumers require the Debug CRT. Build LLVM locally
+          # rather than mixing them with the runner's Release LLVM package.
+          cmake --preset 'everything/${{ matrix.build_type }}' -B build -G Ninja `
+            -DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe `
+            -DBEXT_DISCARD_WORK=ON -DBEXT_BUILD_JOBS=2 -DBEXT_LINK_JOBS=1 `
+            -DGIT_SHALLOW_CLONE=ON -DEXT_BUILD_VERBOSE=ON `
+            "-DCMAKE_INSTALL_PREFIX=$env:RUNNER_TEMP/bext_output"
+          Write-VolumeCache C
+          Write-VolumeCache D
+
+      - name: Build
+        run: cmake --build build --parallel 1 --verbose
+
+      - name: Validate finalized supply-chain metadata
+        uses: ./.github/actions/validate-supply-chain
+        with:
+          prefix: ${{ runner.temp }}/bext_output
