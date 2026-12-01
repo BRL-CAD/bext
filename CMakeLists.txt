@@ -1005,6 +1005,11 @@ add_custom_target(sbom
   BYPRODUCTS "${BEXT_SBOM_OUTPUT}" "${BEXT_CYCLONEDX_OUTPUT}"
   VERBATIM
 )
+# Release patch steps may intentionally modify submodule worktrees.  Capture
+# and validate the committed source inventory before the release driver starts.
+if(BEXT_DISCARD_WORK)
+  add_dependencies(bext_release sbom)
+endif()
 add_dependencies(bext_finalize sbom)
 
 find_program(BEXT_RENOVATE_EXECUTABLE NAMES renovate renovate.cmd)

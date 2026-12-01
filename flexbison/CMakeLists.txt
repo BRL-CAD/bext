@@ -113,6 +113,15 @@ if (NOT WIN32)
     TargetVars(BISON_DEPENDS)
 
     set(BISON_SRC_DIR "${CMAKE_CURRENT_BINARY_DIR}/BISON_BLD-prefix/src/BISON_BLD")
+    set(BISON_GENERATED_SOURCES
+      ${BISON_SRC_DIR}/src/parse-gram.c
+      ${BISON_SRC_DIR}/src/parse-gram.h
+      ${BISON_SRC_DIR}/src/parse-gram.output
+      ${BISON_SRC_DIR}/src/scan-code.c
+      ${BISON_SRC_DIR}/src/scan-gram.c
+      ${BISON_SRC_DIR}/src/scan-gram.h
+      ${BISON_SRC_DIR}/src/scan-skel.c
+      ${BISON_SRC_DIR}/src/scan-skel.h)
     set(BISON_CONFIGURE_ENV MAKEINFO=true)
     if (APPLE)
       # macOS 26 declares posix_spawn_file_actions_addchdir, but the symbol is
@@ -132,6 +141,10 @@ if (NOT WIN32)
       # source tree.  This prevents make from requiring Autoconf, Autoheader,
       # or Automake from the host.
       CONFIGURE_COMMAND ${CMAKE_COMMAND};-E;touch_nocreate;${BISON_SRC_DIR}/configure;${BISON_SRC_DIR}/lib/config.in.h;${BISON_SRC_DIR}/Makefile.in
+      # Directory staging can give grammar inputs and their shipped outputs
+      # identical timestamps.  Keep the bootstrap build from trying to run the
+      # not-yet-built Bison executable to regenerate its own parser.
+      COMMAND ${CMAKE_COMMAND} -E touch_nocreate ${BISON_GENERATED_SOURCES}
       # The release checkout includes generated Info documentation.  Do not
       # require host Texinfo when staging changes file timestamp ordering.
       COMMAND ${CMAKE_COMMAND} -E env ${BISON_CONFIGURE_ENV} ${BISON_SRC_DIR}/configure --prefix=${CMAKE_NOBUNDLE_INSTALL_PREFIX}

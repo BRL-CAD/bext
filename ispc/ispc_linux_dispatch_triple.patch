@@ -1,0 +1,29 @@
+diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
+index a6355a9..dce4ba8 100644
+--- a/cmake/GenerateBuiltins.cmake
++++ b/cmake/GenerateBuiltins.cmake
+@@ -118,9 +118,23 @@ function(generate_dispatcher os)
+         set(EXTRA_OPTS "-fPIC")
+     endif()
+
++    set(DISPATCH_TARGET x86_64-unknown-unknown)
++    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
++        execute_process(
++            COMMAND ${CLANGPP_EXECUTABLE} -dumpmachine
++            RESULT_VARIABLE CLANG_TARGET_RESULT
++            OUTPUT_VARIABLE CLANG_TARGET
++            OUTPUT_STRIP_TRAILING_WHITESPACE
++        )
++        if (NOT CLANG_TARGET_RESULT EQUAL 0 OR NOT CLANG_TARGET MATCHES "^[^-]+-.+")
++            message(FATAL_ERROR "Unable to determine Clang target triple: ${CLANG_TARGET}")
++        endif()
++        string(REGEX REPLACE "^[^-]+" "x86_64" DISPATCH_TARGET "${CLANG_TARGET}")
++    endif()
++
+     add_custom_command(
+         OUTPUT ${bc}
+-        COMMAND ${CLANGPP_EXECUTABLE} -x c ${DISP_TYPE} -I${CMAKE_SOURCE_DIR}/src ${EXTRA_OPTS} --target=x86_64-unknown-unknown -march=core2 -mtune=generic -O2 -emit-llvm ${input} -c -o ${bc}
++        COMMAND ${CLANGPP_EXECUTABLE} -x c ${DISP_TYPE} -I${CMAKE_SOURCE_DIR}/src ${EXTRA_OPTS} --target=${DISPATCH_TARGET} -march=core2 -mtune=generic -O2 -emit-llvm ${input} -c -o ${bc}
+         DEPENDS ${input} ${CMAKE_SOURCE_DIR}/src/isa.h
+         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+     )
