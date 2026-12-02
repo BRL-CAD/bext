@@ -397,7 +397,11 @@ function(_bext_git_command out_command out_shallow)
     endif ()
   endforeach()
   list(APPEND environment "GIT_CONFIG_COUNT=${count}")
-  set(git_command "${GIT_EXECUTABLE}")
+  # Configure must never stop to prompt for credentials: a failed clone has to
+  # end the update so the caller can report it, rather than wait on a terminal
+  # or askpass helper.
+  list(APPEND environment GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false)
+  set(git_command "${GIT_EXECUTABLE}" -c credential.helper= -c credential.interactive=false)
   if (WIN32)
     list(APPEND git_command -c core.longpaths=true)
   endif ()
