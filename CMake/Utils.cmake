@@ -143,11 +143,17 @@ function(git_submodule_init path checkfile)
   endif ()
 
   execute_process(
-    COMMAND git log -1 --format=%H
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${path}
+    COMMAND git rev-parse --verify HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${path}"
+    RESULT_VARIABLE source_revision_result
     OUTPUT_VARIABLE SOURCE_STATE
+    ERROR_VARIABLE source_revision_error
     OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_STRIP_TRAILING_WHITESPACE
   )
+  if (NOT source_revision_result STREQUAL "0" OR SOURCE_STATE STREQUAL "")
+    message(FATAL_ERROR "Unable to read the Git revision for ${path}: ${source_revision_error}")
+  endif ()
 
   set(normalized_patch_files)
   foreach(input_kind IN ITEMS PATCH_FILES INPUT_FILES)
