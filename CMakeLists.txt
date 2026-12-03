@@ -786,8 +786,13 @@ set(BEXT_FINALIZE_ALL ALL)
 if (BEXT_DISCARD_WORK)
   set(BEXT_FINALIZE_ALL)
 endif ()
+# The manifest tools use std::thread, which needs an explicit threads
+# library on some platforms (e.g. FreeBSD).
+find_package(Threads REQUIRED)
 add_executable(bext_fingerprint CMake/BextFingerprint.cpp)
+target_link_libraries(bext_fingerprint PRIVATE Threads::Threads)
 add_executable(bext_ownership CMake/BextOwnership.cpp)
+target_link_libraries(bext_ownership PRIVATE Threads::Threads)
 include(CMake/BextSupplyChain.cmake)
 bext_add_supply_chain_tool()
 add_custom_target(qt_attribution_refresh
