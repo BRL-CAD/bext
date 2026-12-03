@@ -36,7 +36,7 @@
      qt_find_package(WrapZLIB PROVIDED_TARGETS WrapZLIB::WrapZLIB)
  endif()
 +
-+find_package(ZLIB)
++qt_find_package(ZLIB PROVIDED_TARGETS ZLIB::ZLIB)
  
  qt_internal_add_module(Svg
      SOURCES
@@ -44,7 +44,7 @@
      PUBLIC_LIBRARIES
          Qt::Core
          Qt::Gui
-+        ${ZLIB_LIBRARY}
++        ZLIB::ZLIB
      PRIVATE_MODULE_INTERFACE
          Qt::CorePrivate
          Qt::GuiPrivate
