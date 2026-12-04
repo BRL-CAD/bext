@@ -1,0 +1,341 @@
+diff --git a/cola/libvpsc/assertions.h b/cola/libvpsc/assertions.h
+index 1bf7fc5e..5c46dc94 100644
+--- a/cola/libvpsc/assertions.h
++++ b/cola/libvpsc/assertions.h
+@@ -67,12 +67,12 @@ namespace vpsc {
+ class CriticalFailure
+ {
+     public:
+-        CriticalFailure(const char *expr, const char *file, int line, 
+-                const char *function = nullptr)
+-            : expr(expr),
+-              file(file),
+-              line(line),
+-              function(function)
++        CriticalFailure(const char *expr_, const char *file_, int line_, 
++                const char *function_ = nullptr)
++            : expr(expr_),
++              file(file_),
++              line(line_),
++              function(function_)
+         {
+         }
+         std::string what() const
+diff --git a/cola/libvpsc/block.cpp b/cola/libvpsc/block.cpp
+index dfcf6c94..67e5ff0b 100644
+--- a/cola/libvpsc/block.cpp
++++ b/cola/libvpsc/block.cpp
+@@ -77,7 +77,7 @@ void Block::addVariable(Variable* v) {
+ #endif
+ */
+ }
+-Block::Block(Blocks *blocks, Variable* const v)
++Block::Block(Blocks *blocks_, Variable* const v)
+     : vars(new std::vector<Variable*>)
+     , posn(0)
+     //, weight(0)
+@@ -86,7 +86,7 @@ Block::Block(Blocks *blocks, Variable* const v)
+     , timeStamp(0)
+     , in(nullptr)
+     , out(nullptr)
+-    , blocks(blocks)
++    , blocks(blocks_)
+ {
+     if(v!=nullptr) {
+         v->offset=0;
+@@ -120,17 +120,17 @@ void Block::setUpInConstraints() {
+ void Block::setUpOutConstraints() {
+     setUpConstraintHeap(out,false);
+ }
+-void Block::setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool in) {
++void Block::setUpConstraintHeap(PairingHeap<Constraint*,CompareConstraints>* &h,bool isIncoming) {
+     delete h;
+     h = new PairingHeap<Constraint*,CompareConstraints>();
+     for (Vit i=vars->begin();i!=vars->end();++i) {
+         Variable *v=*i;
+-        std::vector<Constraint*> *cs=in?&(v->in):&(v->out);
++        std::vector<Constraint*> *cs=isIncoming?&(v->in):&(v->out);
+         for (Cit j=cs->begin();j!=cs->end();++j) {
+             Constraint *c=*j;
+             c->timeStamp=blocks->blockTimeCtr;
+-            if ( ((c->left->block != this) && in) || 
+-                 ((c->right->block != this) && !in) )
++            if ( ((c->left->block != this) && isIncoming) || 
++                 ((c->right->block != this) && !isIncoming) )
+             {
+                 h->insert(c);
+             }
+diff --git a/cola/libvpsc/blocks.cpp b/cola/libvpsc/blocks.cpp
+index 7481084e..a1d6e629 100644
+--- a/cola/libvpsc/blocks.cpp
++++ b/cola/libvpsc/blocks.cpp
+@@ -49,11 +49,11 @@ using std::copy;
+ namespace vpsc {
+ 
+ 
+-Blocks::Blocks(vector<Variable*> const &vs) : vs(vs),nvs(vs.size()) {
++Blocks::Blocks(vector<Variable*> const &vs_) : vs(vs_),nvs(vs_.size()) {
+     blockTimeCtr=0;
+     m_blocks.resize(nvs);
+     for(size_t i=0;i<nvs;i++) {
+-        m_blocks[i] = new Block(this, vs[i]);
++        m_blocks[i] = new Block(this, vs_[i]);
+     }
+ }
+ Blocks::~Blocks(void)
+diff --git a/cola/libvpsc/cbuffer.cpp b/cola/libvpsc/cbuffer.cpp
+index 94289225..ff55052a 100644
+--- a/cola/libvpsc/cbuffer.cpp
++++ b/cola/libvpsc/cbuffer.cpp
+@@ -52,11 +52,11 @@ namespace vpsc {
+                     // need to search the buffer for the new least
+                     // violated constraint
+                     buffMaxSlack=-DBL_MAX;
+-                    for(unsigned i=0;i<size;i++) {
+-                        c=buffer[i];
++                    for(unsigned j=0;j<size;j++) {
++                        c=buffer[j];
+                         if(!c->equality&&buffMaxSlack < c->slack()) {
+                             buffMaxSlack = slack;
+-                            buffMaxSlackPos = i;
++                            buffMaxSlackPos = j;
+                         }
+                     }
+                 }
+diff --git a/cola/libvpsc/cbuffer.h b/cola/libvpsc/cbuffer.h
+index 9cf302cb..e5ad0336 100644
+--- a/cola/libvpsc/cbuffer.h
++++ b/cola/libvpsc/cbuffer.h
+@@ -29,9 +29,9 @@ namespace vpsc {
+     class CBuffer {
+     public:
+         CBuffer(std::vector<Constraint*>& l,
+-                const unsigned maxsize=5) 
+-                 : master_list(l), maxsize(maxsize), size(0) {
+-            buffer.resize(maxsize);
++                const unsigned maxsize_=5) 
++                 : master_list(l), maxsize(maxsize_), size(0) {
++            buffer.resize(maxsize_);
+             load();
+         }
+         void reset() { size=0; }
+diff --git a/cola/libvpsc/constraint.cpp b/cola/libvpsc/constraint.cpp
+index 96581c76..a38bd755 100644
+--- a/cola/libvpsc/constraint.cpp
++++ b/cola/libvpsc/constraint.cpp
+@@ -32,13 +32,13 @@
+ #include "libvpsc/variable.h"
+ 
+ namespace vpsc {
+-Constraint::Constraint(Variable *left, Variable *right, double gap, bool equality)
+-: left(left),
+-  right(right),
+-  gap(gap),
++Constraint::Constraint(Variable *left_, Variable *right_, double gap_, bool equality_)
++: left(left_),
++  right(right_),
++  gap(gap_),
+   timeStamp(0),
+   active(false),
+-  equality(equality),
++  equality(equality_),
+   unsatisfiable(false),
+   needsScaling(true),
+   creator(nullptr)
+diff --git a/cola/libvpsc/constraint.h b/cola/libvpsc/constraint.h
+index 271a2cfc..698a98b4 100644
+--- a/cola/libvpsc/constraint.h
++++ b/cola/libvpsc/constraint.h
+@@ -56,8 +56,8 @@ public:
+     //!                      variables by.
+     //! @param[in] equality  Whether the separation is an exact distance or
+     //!                      not.  The default is false.
+-	Constraint(Variable *left, Variable *right, double gap, 
+-            bool equality = false);
++	Constraint(Variable *left_, Variable *right_, double gap_, 
++            bool equality_ = false);
+ 	~Constraint();
+ 
+     /**
+diff --git a/cola/libvpsc/exceptions.h b/cola/libvpsc/exceptions.h
+index 5f66afe2..fb5fa338 100644
+--- a/cola/libvpsc/exceptions.h
++++ b/cola/libvpsc/exceptions.h
+@@ -28,7 +28,7 @@ struct UnsatisfiableException {
+ 	std::vector<Constraint*> path;
+ };
+ struct UnsatisfiedConstraint {
+-	UnsatisfiedConstraint(Constraint& c):c(c) {}
++	UnsatisfiedConstraint(Constraint& c_):c(c_) {}
+ 	Constraint& c;
+ };
+ } // namespace vpsc
+diff --git a/cola/libvpsc/rectangle.cpp b/cola/libvpsc/rectangle.cpp
+index de608943..1167e20b 100644
+--- a/cola/libvpsc/rectangle.cpp
++++ b/cola/libvpsc/rectangle.cpp
+@@ -118,8 +118,8 @@ struct Node {
+     double pos;
+     Node *firstAbove, *firstBelow;
+     NodeSet *leftNeighbours, *rightNeighbours;
+-    Node(Variable *v, Rectangle *r, double p) 
+-        : v(v),r(r),pos(p),
++    Node(Variable *v_, Rectangle *r_, double p) 
++        : v(v_),r(r_),pos(p),
+           firstAbove(nullptr), firstBelow(nullptr),
+           leftNeighbours(nullptr), rightNeighbours(nullptr)
+      
+@@ -142,12 +142,12 @@ struct Node {
+         leftNeighbours=left;
+         rightNeighbours=right;
+         for(NodeSet::iterator i=left->begin();i!=left->end();++i) {
+-            Node *v=*(i);
+-            v->addRightNeighbour(this);
++            Node *node=*(i);
++            node->addRightNeighbour(this);
+         }
+         for(NodeSet::iterator i=right->begin();i!=right->end();++i) {
+-            Node *v=*(i);
+-            v->addLeftNeighbour(this);
++            Node *node=*(i);
++            node->addLeftNeighbour(this);
+         }
+     }
+ };
+@@ -199,7 +199,7 @@ struct Event {
+     EventType type;
+     Node *v;
+     double pos;
+-    Event(EventType t, Node *v, double p) : type(t),v(v),pos(p) {};
++    Event(EventType t, Node *v_, double p) : type(t),v(v_),pos(p) {};
+ };
+ int compare_events(const void *a, const void *b) {
+     Event *ea=*(Event**)a;
+@@ -272,10 +272,10 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
+         } else {
+             // Close event
+             if(useNeighbourLists) {
+-                for(NodeSet::iterator i=v->leftNeighbours->begin();
+-                    i!=v->leftNeighbours->end();i++
++                for(NodeSet::iterator it=v->leftNeighbours->begin();
++                    it!=v->leftNeighbours->end();it++
+                 ) {
+-                    Node *u=*i;
++                    Node *u=*it;
+                     double sep = (v->r->width()+u->r->width())/2.0;
+                     cs.push_back(new Constraint(u->v,v->v,sep));
+                     const size_t erased = u->rightNeighbours->erase(v);
+@@ -283,10 +283,10 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
+                     COLA_UNUSED(erased);
+                 }
+ 
+-                for(NodeSet::iterator i=v->rightNeighbours->begin();
+-                    i!=v->rightNeighbours->end();i++
++                for(NodeSet::iterator it=v->rightNeighbours->begin();
++                    it!=v->rightNeighbours->end();it++
+                 ) {
+-                    Node *u=*i;
++                    Node *u=*it;
+                     double sep = (v->r->width()+u->r->width())/2.0;
+                     cs.push_back(new Constraint(v->v,u->v,sep));
+                     const size_t erased = u->leftNeighbours->erase(v);
+diff --git a/cola/libvpsc/solve_VPSC.cpp b/cola/libvpsc/solve_VPSC.cpp
+index 08cc1e4a..1ba0c7f6 100644
+--- a/cola/libvpsc/solve_VPSC.cpp
++++ b/cola/libvpsc/solve_VPSC.cpp
+@@ -46,19 +46,19 @@ namespace vpsc {
+ static const double ZERO_UPPERBOUND=-1e-10;
+ static const double LAGRANGIAN_TOLERANCE=-1e-4;
+ 
+-IncSolver::IncSolver(Variables const &vs, Constraints const &cs) 
+-    : Solver(vs,cs)
++IncSolver::IncSolver(Variables const &vs_, Constraints const &cs_) 
++    : Solver(vs_,cs_)
+ {
+-    inactive=cs;
++    inactive=cs_;
+     for(Constraints::iterator i=inactive.begin();i!=inactive.end();++i) {
+         (*i)->active=false;
+     }
+ }
+-Solver::Solver(Variables const &vs, Constraints const &cs) 
+-    : m(cs.size()), 
+-      cs(cs),
+-      n(vs.size()),
+-      vs(vs),
++Solver::Solver(Variables const &vs_, Constraints const &cs_) 
++    : m(cs_.size()), 
++      cs(cs_),
++      n(vs_.size()),
++      vs(vs_),
+       needsScaling(false)
+ {
+     for(unsigned i=0;i<n;++i) {
+@@ -367,10 +367,10 @@ void IncSolver::splitBlocks() {
+             f<<"    found split point: "<<*v<<" lm="<<v->lm<<endl;
+ #endif
+             splitCnt++;
+-            Block *b = v->left->block, *l=nullptr, *r=nullptr;
++            Block *splitBlock = v->left->block, *l=nullptr, *r=nullptr;
+             COLA_ASSERT(v->left->block == v->right->block);
+             //double pos = b->posn;
+-            b->split(l,r,v);
++            splitBlock->split(l,r,v);
+             //l->posn=r->posn=pos;
+             //l->wposn = l->posn * l->weight;
+             //r->wposn = r->posn * r->weight;
+@@ -453,23 +453,23 @@ struct node {
+     set<node*> out;
+ };
+ // useful in debugging - cycles would be BAD
+-bool Solver::constraintGraphIsCyclic(const unsigned n, Variable* const vs[]) {
++bool Solver::constraintGraphIsCyclic(const unsigned numVars, Variable* const vars[]) {
+     map<Variable*, node*> varmap;
+     vector<node*> graph;
+-    for(unsigned i=0;i<n;i++) {
++    for(unsigned i=0;i<numVars;i++) {
+         node *u=new node;
+         graph.push_back(u);
+-        varmap[vs[i]]=u;
++        varmap[vars[i]]=u;
+     }
+-    for(unsigned i=0;i<n;i++) {
+-        for(vector<Constraint*>::iterator c=vs[i]->in.begin();c!=vs[i]->in.end();++c) {
++    for(unsigned i=0;i<numVars;i++) {
++        for(vector<Constraint*>::iterator c=vars[i]->in.begin();c!=vars[i]->in.end();++c) {
+             Variable *l=(*c)->left;
+-            varmap[vs[i]]->in.insert(varmap[l]);
++            varmap[vars[i]]->in.insert(varmap[l]);
+         }
+ 
+-        for(vector<Constraint*>::iterator c=vs[i]->out.begin();c!=vs[i]->out.end();++c) {
++        for(vector<Constraint*>::iterator c=vars[i]->out.begin();c!=vars[i]->out.end();++c) {
+             Variable *r=(*c)->right;
+-            varmap[vs[i]]->out.insert(varmap[r]);
++            varmap[vars[i]]->out.insert(varmap[r]);
+         }
+     }
+     while(graph.size()>0) {
+diff --git a/cola/libvpsc/variable.h b/cola/libvpsc/variable.h
+index aaad7532..82bd0531 100644
+--- a/cola/libvpsc/variable.h
++++ b/cola/libvpsc/variable.h
+@@ -61,13 +61,13 @@ public:
+ 	Constraints in;
+ 	Constraints out;
+ 	char *toString();
+-	inline Variable(const int id, const double desiredPos=-1.0, 
+-			const double weight=1.0, const double scale=1.0)
+-		: id(id)
++	inline Variable(const int id_, const double desiredPos=-1.0, 
++			const double weight_=1.0, const double scale_=1.0)
++		: id(id_)
+ 		, desiredPosition(desiredPos)
+ 		, finalPosition(desiredPos)
+-		, weight(weight)
+-		, scale(scale)
++		, weight(weight_)
++		, scale(scale_)
+ 		, offset(0)
+ 		, block(nullptr)
+ 		, visited(false)

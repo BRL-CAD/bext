@@ -382,3 +382,6 @@
 	url = https://github.com/BRL-CAD/robin-map
 	ignore = dirty
 	shallow = true
+[submodule "adaptagrams/adaptagrams"]
+	path = adaptagrams/adaptagrams
+	url = https://github.com/BRL-CAD/adaptagrams.git

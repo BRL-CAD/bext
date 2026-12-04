@@ -1,0 +1,546 @@
+diff --git a/cola/libavoid/assertions.h b/cola/libavoid/assertions.h
+index 17156225..12a7dae5 100644
+--- a/cola/libavoid/assertions.h
++++ b/cola/libavoid/assertions.h
+@@ -37,10 +37,12 @@
+     // Compiling with Microsoft Visual C++ compiler
+ 
+     // Prevent inclusion of min and max macros.
+-    #define NOMINMAX
++    #ifndef NOMINMAX
++      #define NOMINMAX
++    #endif
+ 
+-    #include <afx.h>
+-    #define COLA_ASSERT(expr) ASSERT(expr)
++    #include <cassert>
++    #define COLA_ASSERT(expr) assert(expr)
+ 
+   #elif defined(USE_ASSERT_EXCEPTIONS)
+ 
+diff --git a/cola/libdialect/constraints.cpp b/cola/libdialect/constraints.cpp
+index 942a73a2..03634c5d 100644
+--- a/cola/libdialect/constraints.cpp
++++ b/cola/libdialect/constraints.cpp
+@@ -54,6 +54,11 @@ using std::signbit;
+ 
+ using Avoid::Point;
+ 
++// Provide an unreachable macro (assert + throw) so non-void functions always end in a return.
++#ifndef COLA_UNREACHABLE
++#define COLA_UNREACHABLE(MSG) do { COLA_ASSERT(false && MSG); throw std::logic_error(MSG); } while(0)
++#endif
++
+ SepDir dialect::negateSepDir(SepDir sd) {
+     switch(sd) {
+     case SepDir::EAST:
+@@ -72,8 +77,8 @@ SepDir dialect::negateSepDir(SepDir sd) {
+         return SepDir::RIGHT;
+     case SepDir::UP:
+         return SepDir::DOWN;
+-    default :
+-        COLA_ASSERT(false);
++    default:
++        COLA_UNREACHABLE("negateSepDir: invalid SepDir");
+     }
+ }
+ 
+@@ -100,7 +105,7 @@ CardinalDir dialect::sepDirToCardinalDir(SepDir sd) {
+     case SepDir::NORTH:
+         return CardinalDir::NORTH;
+     default:
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("sepDirToCardinalDir: non-cardinal SepDir");
+     }
+ }
+ 
+@@ -115,7 +120,7 @@ SepDir dialect::cardinalDirToSepDir(CardinalDir dir) {
+     case CardinalDir::NORTH:
+         return SepDir::NORTH;
+     default:
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("cardinalDirToSepDir: invalid CardinalDir");
+     }
+ }
+ 
+@@ -215,8 +220,8 @@ void SepPair::transform(SepTransform tf) {
+     switch(tf) {
+         case SepTransform::ROTATE90CW:
+             // Swap x- and y-types.
+-            swap(xst, yst);
+-            swap(xgt, ygt);
++            std::swap(xst, yst);
++            std::swap(xgt, ygt);
+             // xgap <- -ygap
+             // ygap <- +xgap
+             g = xgap;
+@@ -225,8 +230,8 @@ void SepPair::transform(SepTransform tf) {
+             break;
+         case SepTransform::ROTATE90ACW:
+             // Swap x- and y-types.
+-            swap(xst, yst);
+-            swap(xgt, ygt);
++            std::swap(xst, yst);
++            std::swap(xgt, ygt);
+             // xgap <- +ygap
+             // ygap <- -xgap
+             g = xgap;
+@@ -248,8 +253,8 @@ void SepPair::transform(SepTransform tf) {
+             break;
+         case SepTransform::FLIPMD:
+             // Swap x- and y-types.
+-            swap(xst, yst);
+-            swap(xgt, ygt);
++            std::swap(xst, yst);
++            std::swap(xgt, ygt);
+             // xgap <- +ygap
+             // ygap <- +xgap
+             g = xgap;
+@@ -258,8 +263,8 @@ void SepPair::transform(SepTransform tf) {
+             break;
+         case SepTransform::FLIPOD:
+             // Swap x- and y-types.
+-            swap(xst, yst);
+-            swap(xgt, ygt);
++            std::swap(xst, yst);
++            std::swap(xgt, ygt);
+             // xgap <- -ygap
+             // ygap <- -xgap
+             g = xgap;
+@@ -320,9 +325,9 @@ string SepPair::writeTglf(std::map<id_type, unsigned> id2ext, const SepMatrix &m
+            xgtStr = xgt == GapType::BDRY ? "B" : "C",
+            ygtStr = ygt == GapType::BDRY ? "B" : "C";
+     // Prepare indices.
+-    unsigned src, tgt;
+-    try { src = id2ext.at(this->src); } catch (std::out_of_range const&) { src = this->src; }
+-    try { tgt = id2ext.at(this->tgt); } catch (std::out_of_range const&) { tgt = this->tgt; }
++    unsigned srcIdx, tgtIdx;
++    try { srcIdx = id2ext.at(this->src); } catch (std::out_of_range const&) { srcIdx = this->src; }
++    try { tgtIdx = id2ext.at(this->tgt); } catch (std::out_of_range const&) { tgtIdx = this->tgt; }
+     std::ostringstream ss;
+     // Vertically aligned
+     if (xgt == GapType::CENTRE && xst == SepType::EQ && xgap == 0) {
+@@ -331,31 +336,31 @@ string SepPair::writeTglf(std::map<id_type, unsigned> id2ext, const SepMatrix &m
+             switch(ygt) {
+             case GapType::CENTRE:
+                 if (ygap < 0) {
+-                    ss << src << " " << tgt << " C N == " << nygapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " C N == " << nygapStr << "\n";
+                 } else if (ygap > 0) {
+-                    ss << src << " " << tgt << " C S == " << ygapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " C S == " << ygapStr << "\n";
+                 } else {
+                     throw std::runtime_error("Nodes and are constrained to coincide!");
+                 }
+                 break;
+             case GapType::BDRY:
+                 if (signbit(ygap)) {
+-                    ss << src << " " << tgt << " B N == " << nygapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " B N == " << nygapStr << "\n";
+                 } else {
+-                    ss << src << " " << tgt << " B S == " << ygapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " B S == " << ygapStr << "\n";
+                 }
+                 break;
+             }
+             break;
+         case SepType::INEQ:
+             if (signbit(ygap)) {
+-                ss << src << " " << tgt << " " << ygtStr << " N >= " << nygapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << ygtStr << " N >= " << nygapStr << "\n";
+             } else {
+-                ss << src << " " << tgt << " " << ygtStr << " S >= " << ygapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << ygtStr << " S >= " << ygapStr << "\n";
+             }
+             break;
+         case SepType::NONE:
+-            ss << src << " " << tgt << " C X == 0\n";
++            ss << srcIdx << " " << tgtIdx << " C X == 0\n";
+             break;
+         }
+     }
+@@ -366,31 +371,31 @@ string SepPair::writeTglf(std::map<id_type, unsigned> id2ext, const SepMatrix &m
+             switch(xgt) {
+             case GapType::CENTRE:
+                 if (xgap < 0) {
+-                    ss << src << " " << tgt << " C W == " << nxgapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " C W == " << nxgapStr << "\n";
+                 } else if (xgap > 0) {
+-                    ss << src << " " << tgt << " C E == " << xgapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " C E == " << xgapStr << "\n";
+                 } else {
+                     throw std::runtime_error("Nodes and are constrained to coincide!");
+                 }
+                 break;
+             case GapType::BDRY:
+                 if (signbit(xgap)) {
+-                    ss << src << " " << tgt << " B W == " << nxgapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " B W == " << nxgapStr << "\n";
+                 } else {
+-                    ss << src << " " << tgt << " B E == " << xgapStr << "\n";
++                    ss << srcIdx << " " << tgtIdx << " B E == " << xgapStr << "\n";
+                 }
+                 break;
+             }
+             break;
+         case SepType::INEQ:
+             if (signbit(xgap)) {
+-                ss << src << " " << tgt << " " << xgtStr << " W >= " << nxgapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << xgtStr << " W >= " << nxgapStr << "\n";
+             } else {
+-                ss << src << " " << tgt << " " << xgtStr << " E >= " << xgapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << xgtStr << " E >= " << xgapStr << "\n";
+             }
+             break;
+         case SepType::NONE:
+-            ss << src << " " << tgt << " C Y == 0\n";
++            ss << srcIdx << " " << tgtIdx << " C Y == 0\n";
+             break;
+         }
+     }
+@@ -399,17 +404,17 @@ string SepPair::writeTglf(std::map<id_type, unsigned> id2ext, const SepMatrix &m
+         if (xst != SepType::NONE) {
+             string reln = xst == SepType::EQ ? "==" : ">=";
+             if (signbit(xgap)) {
+-                ss << src << " " << tgt << " " << xgtStr << " L " << reln << " " << nxgapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << xgtStr << " L " << reln << " " << nxgapStr << "\n";
+             } else {
+-                ss << src << " " << tgt << " " << xgtStr << " R " << reln << " " << xgapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << xgtStr << " R " << reln << " " << xgapStr << "\n";
+             }
+         }
+         if (yst != SepType::NONE) {
+             string reln = yst == SepType::EQ ? "==" : ">=";
+             if (signbit(ygap)) {
+-                ss << src << " " << tgt << " " << ygtStr << " U " << reln << " " << nygapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << ygtStr << " U " << reln << " " << nygapStr << "\n";
+             } else {
+-                ss << src << " " << tgt << " " << ygtStr << " D " << reln << " " << ygapStr << "\n";
++                ss << srcIdx << " " << tgtIdx << " " << ygtStr << " D " << reln << " " << ygapStr << "\n";
+             }
+         }
+     }
+diff --git a/cola/libdialect/io.cpp b/cola/libdialect/io.cpp
+index 84f99694..08c18cd5 100644
+--- a/cola/libdialect/io.cpp
++++ b/cola/libdialect/io.cpp
+@@ -27,7 +27,6 @@
+ #include <string>
+ #include <vector>
+ #include <memory>
+-#include <sys/stat.h>
+ #include <stdexcept>
+ 
+ #include "libvpsc/assertions.h"
+@@ -58,12 +57,15 @@ Graph_SP dialect::buildGraphFromTglf(std::string &s) {
+ Graph_SP dialect::buildGraphFromTglf(istream &in) {
+     Graph_SP graph = std::make_shared<Graph>();
+     NodesById nodesByExternalId;
+-    unsigned extId;
++    unsigned extId = 0;
+     string line;
+     unsigned state = 0;
+-    double cx, cy, w, h;
++    double cx = 0.0;
++    double cy = 0.0;
++    double w = 0.0;
++    double h = 0.0;
+     unsigned i1, i2;
+-    char gtc, dir, rel1, rel2;
++    char gtc, dir, rel1;
+     double gap;
+     Node_SP node;
+     Edge_SP edge;
+@@ -105,7 +107,7 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
+             break;
+         case 2:
+             // SEPCOS
+-            COLA_ASSERT(iss >> i1 >> i2 >> gtc >> dir >> rel1 >> rel2 >> gap);
++            COLA_ASSERT(iss >> i1 >> i2 >> gtc >> dir >> rel1 >> gap);
+             id_type j1 = nodesByExternalId[i1]->id(),
+                     j2 = nodesByExternalId[i2]->id();
+             GapType gt{};
+@@ -145,12 +147,11 @@ Graph_SP dialect::buildGraphFromTglf(istream &in) {
+ }
+ 
+ Graph_SP dialect::buildGraphFromTglfFile(const string &filepath) {
+-    struct stat buf;
+-    if (stat(filepath.c_str(), &buf) == -1) {
++    ifstream infile(filepath);
++    if (!infile.is_open()) {
+         const std::string msg = "File does not exist: " + filepath;
+         throw std::runtime_error(msg);
+     }
+-    ifstream infile(filepath);
+     return buildGraphFromTglf(infile);
+ }
+ 
+diff --git a/cola/libdialect/trees.cpp b/cola/libdialect/trees.cpp
+index efb067ad..aa08ab9c 100644
+--- a/cola/libdialect/trees.cpp
++++ b/cola/libdialect/trees.cpp
+@@ -750,12 +750,12 @@ void Tree::addConstraints(Graph &G, bool alignRoot) {
+     bool isVertical = Compass::isVerticalCard(m_growthDir);
+     // Function to compare Nodes by their transverse coordinate:
+     std::function<bool(Node_SP, Node_SP)> transCoordCmp = isVertical ?
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; } :
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; } ;
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; }) :
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; }) ;
+     // Funciton to compare Nodes by their axial dimension:
+     std::function<bool(Node_SP, Node_SP)> axialMeasureCmp = isVertical ?
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().second < b->getDimensions().second; } :
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().first < b->getDimensions().first; } ;
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().second < b->getDimensions().second; }) :
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getDimensions().first < b->getDimensions().first; }) ;
+     // The direction in which to separate Nodes belonging to a common rank:
+     CardinalDir intraRankSepDir = isVertical ? CardinalDir::EAST : CardinalDir::SOUTH;
+     // The direction in which to separate Nodes belonging to neighbouring ranks:
+@@ -862,10 +862,10 @@ void Tree::addBufferNodesAndConstraints(Graph &G, NodesById &bufferNodes) {
+     bool isVertical = Compass::isVerticalCard(m_growthDir);
+     // Function to compare Nodes by their transverse coordinate:
+     std::function<bool(Node_SP, Node_SP)> transCoordCmp = isVertical ?
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; } :
+-                [](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; } ;
+-    for (auto it = std::next(m_nodesByRank.begin()); it != m_nodesByRank.end(); ++it) {
+-        Nodes rank = *it;
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().x < b->getCentre().x; }) :
++                std::function<bool(Node_SP, Node_SP)>([](const Node_SP &a, const Node_SP &b)->bool{ return a->getCentre().y < b->getCentre().y; }) ;
++    for (auto rankIt = std::next(m_nodesByRank.begin()); rankIt != m_nodesByRank.end(); ++rankIt) {
++        Nodes rank = *rankIt;
+         std::sort(rank.begin(), rank.end(), transCoordCmp);
+         Node_SP first = rank.front(),
+                 last  = rank.back();
+diff --git a/cola/libproject/project.cpp b/cola/libproject/project.cpp
+index dd638a3c..2d4f7f70 100644
+--- a/cola/libproject/project.cpp
++++ b/cola/libproject/project.cpp
+@@ -43,19 +43,19 @@ static int splits;
+     splits = 0; \
+ }
+ #define ASSERT_COST_DECREASE(p) {    \
+-    double c = (p)->cost();          \
+-    /*printf("lastcost=%f, currcost=%f\n",lastCost,c);*/ \
+-    LIBPROJECT_ASSERT(c<=lastCost+epsilon);  \
+-    lastCost = c;                    \
++    double costCheck = (p)->cost();          \
++    /*printf("lastcost=%f, currcost=%f\n",lastCost,costCheck);*/ \
++    LIBPROJECT_ASSERT(costCheck<=lastCost+epsilon);  \
++    lastCost = costCheck;                    \
+ }
+ #define ASSERT_NONE_VIOLATED(p) { \
+     for(Constraints::const_iterator i=(p)->cs.begin();i!=(p)->cs.end();i++) { \
+-        Constraint *c=*i;                                                     \
+-        double XIl = c->l->block->XI,                                         \
+-               XIr = c->r->block->XI,                                         \
+-               bl = c->l->b,                                                  \
+-               br = c->r->b;                                                  \
+-        double slack = XIr + br - XIl - bl - c->g;                            \
++        Constraint *constraint=*i;                                                     \
++        double XIl = constraint->l->block->XI,                                         \
++               XIr = constraint->r->block->XI,                                         \
++               bl = constraint->l->b,                                                  \
++               br = constraint->r->b;                                                  \
++        double slack = XIr + br - XIl - bl - constraint->g;                            \
+         LIBPROJECT_ASSERT(slack>=-epsilon);                                   \
+     }                                                                         \
+ }
+@@ -82,13 +82,13 @@ unsigned Variable::idCtr=0;
+ double Variable::relativeInitialPos() const { return block->XI + b; }
+ double Variable::relativeDesiredPos() const { return block->X + b; }
+ 
+-Constraint::Constraint(Variable *l, Variable *r, const double g)
+-    : l(l), r(r), g(g)
++Constraint::Constraint(Variable *l_, Variable *r_, const double g_)
++    : l(l_), r(r_), g(g_)
+     , active(false) 
+-    , lm(0)
++    , lm(0) 
+ {
+-    l->out.push_back(this);
+-    r->in.push_back(this);
++    l_->out.push_back(this);
++    r_->in.push_back(this);
+ }
+ 
+ double Constraint::initialSlack() const {
+@@ -114,7 +114,11 @@ Block::Block(Variable* v)
+  * \f$\frac{1}{|V|}\sum_{v_i\in V} d_i - b_i\f$.
+  */
+ double Block::optimalPosition() const {
+-    return sum_over(V.begin(),V.end(),0.0,mem_fun(&Variable::displacement)) / w;
++    double total = 0.0;
++    for (auto* v : V) {
++        total += v->displacement();
++    }
++    return total / w;
+ }
+ 
+ /**
+@@ -146,17 +150,19 @@ double compute_dfdv(Variable const* v, Constraint const* last) {
+  * Compute the lagrange multipliers for each active constraint in the block
+  */
+ void Block::computeLagrangians() {
+-    for_each(C.begin(),C.end(),mem_fun(&Constraint::resetLM));
++    for (auto* c : C) {
++        c->resetLM();
++    }
+     compute_dfdv(V[0],nullptr);
+ }
+ 
+ Project::
+ Project(
+-        vector<Variable*> const &vs, 
+-        vector<Constraint *> const &cs) 
+-    : vs(vs)
+-    , cs(cs)
+-    , inactive(cs.begin(),cs.end())
++        vector<Variable*> const &vs_, 
++        vector<Constraint *> const &cs_) 
++    : vs(vs_)
++    , cs(cs_)
++    , inactive(cs_.begin(),cs_.end())
+     , externalAlphaCheck(nullptr)
+ { 
+     FILELog::ReportingLevel() = logERROR;
+@@ -164,7 +170,9 @@ Project(
+ }
+ Project::
+ ~Project() {
+-    LIBPROJECT_ASSERT(blocks.size()==vs.size()-merges+splits);
++#ifndef NDEBUG
++    assert(blocks.size() == vs.size() - merges + splits);
++#endif
+     for_each(blocks.begin(),blocks.end(),delete_object());
+ }
+ /** 
+@@ -178,7 +186,9 @@ solve() {
+     bool optimal=true;
+     do {
+         makeOptimal();
+-        for_each(vs.begin(),vs.end(),mem_fun(&Variable::updatePosition));
++        for (auto* v : vs) {
++            v->updatePosition();
++        }
+         ASSERT_COST_DECREASE(this);
+         optimal=splitBlocks();
+     } while(!optimal);
+@@ -194,7 +204,9 @@ initBlocksAndConstraints() {
+         Block *b=new Block(v);
+         b->listIndex=blocks.insert(blocks.end(),b);
+     }
+-    for_each(cs.begin(),cs.end(),bind2nd(mem_fun(&Constraint::setActive),false));
++    for (auto* c : cs) {
++        c->setActive(false);
++    }
+ }
+ 
+ /** 
+@@ -234,8 +246,8 @@ double Constraint::maxSafeAlpha() const {
+  * Functor used for finding the largest move (alpha) we can make along the line from 
+  * current positions to desired positions without violating a constraint.
+  */
+-struct MaxSafeMove : unary_function<Constraint*,void> {
+-    MaxSafeMove(Constraint *&c, double &alpha) : c(c), alpha(alpha) { }
++struct MaxSafeMove {
++    MaxSafeMove(Constraint *&c_, double &alpha_) : c(c_), alpha(alpha_) {}
+     /**
+      * Compute the distance along the line from current to desired positions we would
+      * need to move to make a given constraint tight.  If that distance is smaller than
+@@ -454,7 +466,11 @@ makeInactive(Constraint *c) {
+  * computes cost of the goal function over all variables
+  */
+ double Project::cost() const {
+-    return sum_over(vs.begin(),vs.end(),0.0,mem_fun(&Variable::cost));
++    double total = 0.0;
++    for (auto* v : vs) {
++        total += v->cost();
++    }
++    return total;
+ }
+ 
+ } // namespace project
+diff --git a/cola/libproject/project.h b/cola/libproject/project.h
+index d330e981..072adb67 100644
+--- a/cola/libproject/project.h
++++ b/cola/libproject/project.h
+@@ -44,17 +44,17 @@ class Block;
+ 
+ /// type for Initial position for Variable ctor
+ struct Initial {
+-    explicit Initial(double pos) : pos(pos) {}
++    explicit Initial(double pos_) : pos(pos_) {}
+     double pos;
+ };
+ /// type for Desired position for Variable ctor
+ struct Desired {
+-    explicit Desired(double pos) : pos(pos) {}
++    explicit Desired(double pos_) : pos(pos_) {}
+     double pos;
+ };
+ /// type for Weight of Variable ctor
+ struct Weight {
+-    explicit Weight(double w) : w(w) {}
++    explicit Weight(double w_) : w(w_) {}
+     double w;
+ };
+ /**
+@@ -62,8 +62,8 @@ struct Weight {
+  */
+ class Variable {
+ public:
+-    Variable(const unsigned id, const Initial& i) 
+-        : id(id), x(i.pos), d(i.pos), w(1.0)
++    Variable(const unsigned id_, const Initial& i) 
++        : id(id_), x(i.pos), d(i.pos), w(1.0)
+         , block(nullptr), b(0), in(), out() {}
+     /**
+      * Arguments are passed in with explicit types to ensure they're in
+@@ -72,13 +72,13 @@ public:
+      * @param d the desired value
+      * @param w weight, default is 1.0
+      */
+-    Variable(const unsigned id, const Initial& i, const Desired& d,
+-            const Weight& w=Weight(1.0)) 
+-        : id(id), x(i.pos),d(d.pos),w(w.w),block(nullptr),b(0)
++    Variable(const unsigned id_, const Initial& i, const Desired& d_,
++            const Weight& w_=Weight(1.0)) 
++        : id(id_), x(i.pos),d(d_.pos),w(w_.w),block(nullptr),b(0)
+         , in(),out() {}
+-    Variable(const Initial& i, const Desired& d,
+-            const Weight& w=Weight(1.0)) 
+-        : id(idCtr++), x(i.pos),d(d.pos),w(w.w),block(nullptr),b(0)
++    Variable(const Initial& i, const Desired& d_,
++            const Weight& w_=Weight(1.0)) 
++        : id(idCtr++), x(i.pos),d(d_.pos),w(w_.w),block(nullptr),b(0)
+         , in(),out() {}
+     /** 
+      * It may be necessary for the user to change the desired position after
+@@ -110,8 +110,8 @@ public:
+      *  to the relative desired position
+      */
+     void moveBy(double alpha) { 
+-        double i=relativeInitialPos(), d=relativeDesiredPos();
+-        x = i + alpha*(d-i);
++        double i=relativeInitialPos(), desiredPos=relativeDesiredPos();
++        x = i + alpha*(desiredPos-i);
+     }
+     void clearConstraints() {
+         in.clear();
+@@ -323,11 +323,11 @@ private:
+  * was infeasible input.
+  */
+ struct CriticalFailure {
+-    CriticalFailure(const char *expr, 
+-            const char *file, 
+-            int line, 
+-            const char *function)
+-        : expr(expr), file(file), line(line), function(function)
++    CriticalFailure(const char *expr_, 
++            const char *file_, 
++            int line_, 
++            const char *function_)
++        : expr(expr_), file(file_), line(line_), function(function_)
+     {}
+     void print() {
+         fprintf(stderr,"ERROR: Critical sanity check failed in libproject!\n"

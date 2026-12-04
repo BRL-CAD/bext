@@ -1,0 +1,452 @@
+diff --git a/cola/libcola/gradient_projection.cpp b/cola/libcola/gradient_projection.cpp
+index b53e8768..01f4a37f 100644
+--- a/cola/libcola/gradient_projection.cpp
++++ b/cola/libcola/gradient_projection.cpp
+@@ -45,30 +45,30 @@ using namespace std;
+ using namespace vpsc;
+ namespace cola {
+ GradientProjection::GradientProjection(
+-    const Dim k,
+-    std::valarray<double> *denseQ,
++    const Dim k_,
++    std::valarray<double> *denseQ_,
+     const double tol,
+-    const unsigned max_iterations,
+-    CompoundConstraints const *ccs,
+-    UnsatisfiableConstraintInfos *unsatisfiableConstraints,
+-    NonOverlapConstraintsMode nonOverlapConstraints,
+-    RootCluster* clusterHierarchy,
+-    vpsc::Rectangles* rs,
+-    const bool scaling,
+-    SolveWithMosek solveWithMosek) 
+-        : k(k), 
+-          denseSize(static_cast<unsigned>((floor(sqrt(static_cast<double>(denseQ->size())))))),
+-          denseQ(denseQ), 
+-          rs(rs),
+-          ccs(ccs),
+-          unsatisfiableConstraints(unsatisfiableConstraints),
+-          nonOverlapConstraints(nonOverlapConstraints),
+-          clusterHierarchy(clusterHierarchy),
++    const unsigned max_iterations_,
++    CompoundConstraints const *ccs_,
++    UnsatisfiableConstraintInfos *unsatisfiableConstraints_,
++    NonOverlapConstraintsMode nonOverlapConstraints_,
++    RootCluster* clusterHierarchy_,
++    vpsc::Rectangles* rs_,
++    const bool scaling_,
++    SolveWithMosek solveWithMosek_) 
++        : k(k_), 
++          denseSize(static_cast<unsigned>((floor(sqrt(static_cast<double>(denseQ_->size())))))),
++          denseQ(denseQ_), 
++          rs(rs_),
++          ccs(ccs_),
++          unsatisfiableConstraints(unsatisfiableConstraints_),
++          nonOverlapConstraints(nonOverlapConstraints_),
++          clusterHierarchy(clusterHierarchy_),
+           tolerance(tol), 
+-          max_iterations(max_iterations),
++          max_iterations(max_iterations_),
+           sparseQ(nullptr),
+-          solveWithMosek(solveWithMosek),
+-          scaling(scaling)
++          solveWithMosek(solveWithMosek_),
++          scaling(scaling_)
+ {
+     //printf("GP Instance: scaling=%d, mosek=%d\n",scaling,solveWithMosek);
+     for(unsigned i=0;i<denseSize;i++) {
+@@ -200,13 +200,13 @@ double GradientProjection::computeStepSize(
+     return numerator/(2.*denominator);
+ }
+ 
+-bool GradientProjection::runSolver(valarray<double> & result) {
++bool GradientProjection::runSolver(valarray<double> & result_) {
+     bool activeConstraints = false;
+     switch(solveWithMosek) {
+         case Off:
+             activeConstraints = solver->satisfy();
+             for (unsigned i=0;i<vars.size();i++) {
+-                result[i]=vars[i]->finalPosition;
++                result_[i]=vars[i]->finalPosition;
+             }
+             break;
+         case Inner:
+@@ -463,7 +463,7 @@ void GradientProjection::destroyVPSC(IncSolver *vpsc) {
+ }
+ void GradientProjection::straighten(
+     cola::SparseMatrix const * Q, 
+-    vector<SeparationConstraint*> const & cs,
++    vector<SeparationConstraint*> const & cs_,
+     vector<straightener::Node*> const & snodes) 
+ {
+     COLA_ASSERT(Q->rowSize()==snodes.size());
+@@ -475,7 +475,7 @@ void GradientProjection::straighten(
+         vars.push_back(v);
+     }
+     COLA_ASSERT(lcs.size()==0);
+-    for(vector<SeparationConstraint*>::const_iterator i=cs.begin();i!=cs.end();i++) {
++    for(vector<SeparationConstraint*>::const_iterator i=cs_.begin();i!=cs_.end();i++) {
+         (*i)->generateSeparationConstraints(k, vars, lcs, *rs); 
+     }
+ }
+diff --git a/cola/libcola/output_svg.h b/cola/libcola/output_svg.h
+index d68f161e..d4e24ec5 100644
+--- a/cola/libcola/output_svg.h
++++ b/cola/libcola/output_svg.h
+@@ -38,19 +38,19 @@ public:
+ 	std::string const fname;
+ 	bool rects;
+ 	bool curvedEdges;
+-	OutputFile(std::vector<vpsc::Rectangle*> const &rs, 
+-		std::vector<cola::Edge> const &es, 
+-		cola::RootCluster const * rc, 
+-		std::string const fname,
+-		const bool rects=false,
+-		const bool curvedEdges=false)
+-		: rs(rs),
+-		  es(es),
++	OutputFile(std::vector<vpsc::Rectangle*> const &rs_, 
++		std::vector<cola::Edge> const &es_, 
++		cola::RootCluster const * rc_, 
++		std::string const fname_,
++		const bool rects_=false,
++		const bool curvedEdges_=false)
++		: rs(rs_),
++		  es(es_),
+ 		  routes(nullptr),
+-		  rc(rc),
+-		  fname(fname),
+-		  rects(rects),
+-		  curvedEdges(curvedEdges) {}
++		  rc(rc_),
++		  fname(fname_),
++		  rects(rects_),
++		  curvedEdges(curvedEdges_) {}
+ 	void generate();
+     void setLabels(std::vector<std::string> ls) {
+         labels.resize(ls.size());
+diff --git a/cola/libcola/sparse_matrix.h b/cola/libcola/sparse_matrix.h
+index f4ec8581..be43d755 100644
+--- a/cola/libcola/sparse_matrix.h
++++ b/cola/libcola/sparse_matrix.h
+@@ -40,7 +40,7 @@
+ 
+ namespace cola {
+ struct SparseMap {
+-    SparseMap(unsigned n = 0) : n(n) {};
++    SparseMap(unsigned n_ = 0) : n(n_) {};
+     unsigned n;
+     typedef std::pair<unsigned, unsigned> SparseIndex;
+     typedef std::map<SparseIndex,double> SparseLookup;
+@@ -64,8 +64,8 @@ struct SparseMap {
+     size_t nonZeroCount() const {
+         return lookup.size();
+     }
+-    void resize(unsigned n) {
+-        this->n = n;
++    void resize(unsigned n_) {
++        this->n = n_;
+     }
+     void clear() {
+         lookup.clear();
+diff --git a/cola/libcola/straightener.cpp b/cola/libcola/straightener.cpp
+index dc22d182..a686ac0e 100644
+--- a/cola/libcola/straightener.cpp
++++ b/cola/libcola/straightener.cpp
+@@ -254,8 +254,8 @@ namespace straightener {
+         Node *v;
+         Edge *e;
+         double pos;
+-        Event(EventType t, Node *v, double p) : type(t),v(v),e(nullptr),pos(p) {};
+-        Event(EventType t, Edge *e, double p) : type(t),v(nullptr),e(e),pos(p) {};
++        Event(EventType t, Node *v_, double p) : type(t),v(v_),e(nullptr),pos(p) {};
++        Event(EventType t, Edge *e_, double p) : type(t),v(nullptr),e(e_),pos(p) {};
+     };
+     /*
+      * the following relation defines a strict weak ordering over events, i.e.:
+@@ -487,8 +487,8 @@ namespace straightener {
+                 // for each dummy node w in L:
+                 //   if w left of v create constraints l<w, w<v    
+                 //   if w right of v create constraints v<w, w<r
+-                for(vector<Node*>::iterator i=L.begin();i!=L.end();i++) {
+-                    Node* w=*i;
++                for(vector<Node*>::iterator it=L.begin();it!=L.end();it++) {
++                    Node* w=*it;
+                     if(w->dummy) {
+                         // node is on an edge
+                         Edge *edge=w->edge;
+@@ -533,10 +533,10 @@ namespace straightener {
+ #ifdef STRAIGHTENER_DEBUG
+                     printf("EdgeClose@%f,eid=%d,(u,v)=(%d,%d)\n", e->pos,e->e->id,e->e->startNode,e->e->endNode);
+ #endif                    
+-                    unsigned i=e->e->openInd;
++                    unsigned idx=e->e->openInd;
+                     COLA_ASSERT(openEdges.size()>0);
+-                    openEdges[i]=openEdges[openEdges.size()-1];
+-                    openEdges[i]->openInd=i;
++                    openEdges[idx]=openEdges[openEdges.size()-1];
++                    openEdges[idx]->openInd=idx;
+                     openEdges.resize(openEdges.size()-1);
+                 }
+             }
+@@ -579,19 +579,19 @@ namespace straightener {
+                 Node* first = new Node(nodes.size(),c->hullX[0],c->hullY[0]);
+                 nodes.push_back(first);
+                 Node* u = first;
+-                unsigned i=1;
+-                for(;i<c->hullX.size();i++) {
+-                    Node* v = new Node(nodes.size(),c->hullX[i],c->hullY[i]);
++                unsigned hullIdx=1;
++                for(;hullIdx<c->hullX.size();hullIdx++) {
++                    Node* v = new Node(nodes.size(),c->hullX[hullIdx],c->hullY[hullIdx]);
+                     nodes.push_back(v);
+                     Edge* e = new Edge(edges.size(),u->id,v->id,
+-                                c->hullX[i-1],c->hullY[i-1],c->hullX[i],c->hullY[i]);
++                                c->hullX[hullIdx-1],c->hullY[hullIdx-1],c->hullX[hullIdx],c->hullY[hullIdx]);
+                     edges.push_back(e);
+                     sc->boundary.push_back(e);
+                     u=v;
+                 }
+                 edges.push_back(
+                         new Edge(edges.size(),u->id,first->id,
+-                            c->hullX[i-1],c->hullY[i-1],c->hullX[0],c->hullY[0]));
++                            c->hullX[hullIdx-1],c->hullY[hullIdx-1],c->hullX[0],c->hullY[0]));
+             }
+         }
+     }
+@@ -616,29 +616,29 @@ namespace straightener {
+         }
+     }
+     Straightener::Straightener(
+-            const double strength,
+-            const vpsc::Dim dim,
+-            std::vector<vpsc::Rectangle*> const & rs,
+-            cola::FixedList const & fixed,
+-            std::vector<Edge*> const & edges, 
+-            vpsc::Variables const & vs,
+-            vpsc::Variables & lvs,
+-            vpsc::Constraints & lcs,
+-            std::valarray<double> &oldCoords,
+-            std::valarray<double> &oldG) 
+-        : strength(strength),
+-          dim(dim),
+-          fixed(fixed),
+-          edges(edges), 
+-          vs(vs), 
+-          lvs(lvs) 
++            const double strength_,
++            const vpsc::Dim dim_,
++            std::vector<vpsc::Rectangle*> const & rs_,
++            cola::FixedList const & fixed_,
++            std::vector<Edge*> const & edges_, 
++            vpsc::Variables const & vs_,
++            vpsc::Variables & lvs_,
++            vpsc::Constraints & lcs_,
++            std::valarray<double> &oldCoords_,
++            std::valarray<double> &oldG_) 
++        : strength(strength_),
++          dim(dim_),
++          fixed(fixed_),
++          edges(edges_), 
++          vs(vs_), 
++          lvs(lvs_) 
+     {
+-        unsigned n=rs.size();
++        unsigned n=rs_.size();
+         for (unsigned i=0;i<n;i++) {
+-            nodes.push_back(new straightener::Node(i,rs[i]));
++            nodes.push_back(new straightener::Node(i,rs_[i]));
+         }
+         vector<cola::SeparationConstraint*> cs;
+-        straightener::generateConstraints(dim,nodes,edges,cs);
++        straightener::generateConstraints(dim,nodes,edges_,cs);
+         // after generateConstraints we have new dummy nodes at the end of snodes and
+         // constraints in cs
+         //   need to create variables for dummy nodes in lvs and constraints in lcs
+@@ -646,12 +646,12 @@ namespace straightener {
+         g.resize(N);
+         coords.resize(N);
+         for(unsigned i=0;i<n;i++) {
+-            g[i]=oldG[i];
+-            coords[i]=oldCoords[i];
++            g[i]=oldG_[i];
++            coords[i]=oldCoords_[i];
+         }
+         for (unsigned i=n;i<N;i++) {
+             double desiredPos = nodes[i]->pos[dim];
+-            lvs.push_back(new vpsc::Variable(i,desiredPos,1));
++            lvs_.push_back(new vpsc::Variable(i,desiredPos,1));
+             g[i]=0;
+             coords[i]=desiredPos;
+         }
+@@ -659,12 +659,12 @@ namespace straightener {
+             unsigned lv=(*i)->left();
+             unsigned rv=(*i)->right();
+             double gap=(*i)->gap;
+-            vpsc::Variable* l = lv<n?vs[lv]:lvs[lv-n];
+-            vpsc::Variable* r = rv<n?vs[rv]:lvs[rv-n];
+-            lcs.push_back(new vpsc::Constraint(l,r,gap));
++            vpsc::Variable* l = lv<n?vs[lv]:lvs_[lv-n];
++            vpsc::Variable* r = rv<n?vs[rv]:lvs_[rv-n];
++            lcs_.push_back(new vpsc::Constraint(l,r,gap));
+         }
+-        for(unsigned i=0;i<edges.size();i++) {
+-            edges[i]->nodePath(nodes,false);
++        for(unsigned i=0;i<edges_.size();i++) {
++            edges_[i]->nodePath(nodes,false);
+         }
+         for_each(cs.begin(),cs.end(),cola::delete_object());
+     }
+@@ -701,7 +701,7 @@ namespace straightener {
+             }
+         }
+     }
+-    double Straightener::computeStress(std::valarray<double> const &coords) {
++    double Straightener::computeStress(std::valarray<double> const &coords_) {
+         double stress=0;
+         for(unsigned i=0;i<edges.size();i++) {
+             vector<unsigned>& path=edges[i]->path;
+@@ -710,15 +710,15 @@ namespace straightener {
+                 unsigned u=path[j-1], v=path[j];
+                 double x1,x2,y1,y2;
+                 if(dim==vpsc::HORIZONTAL) {
+-                    x1=coords[u];
+-                    x2=coords[v];
++                    x1=coords_[u];
++                    x2=coords_[v];
+                     y1=nodes[u]->pos[1];
+                     y2=nodes[v]->pos[1];
+                 } else {
+                     x1=nodes[u]->pos[0];
+                     x2=nodes[v]->pos[0];
+-                    y1=coords[u];
+-                    y2=coords[v];
++                    y1=coords_[u];
++                    y2=coords_[v];
+                 }
+                 double dx=x1-x2, dy=y1-y2;
+                 double dx2=dx*dx, dy2=dy*dy;
+@@ -728,9 +728,9 @@ namespace straightener {
+         }
+         return strength*stress;
+     }
+-    double Straightener::computeStress2(std::valarray<double> const &coords)
++    double Straightener::computeStress2(std::valarray<double> const &coords_)
+     {
+-        COLA_UNUSED(coords);
++        COLA_UNUSED(coords_);
+ 
+         double stress=0;
+         for(unsigned i=0;i<edges.size();i++) {
+diff --git a/cola/libcola/straightener.h b/cola/libcola/straightener.h
+index 846f4f95..50d103f6 100644
+--- a/cola/libcola/straightener.h
++++ b/cola/libcola/straightener.h
+@@ -37,7 +37,7 @@ namespace cola {
+ namespace straightener {
+ 
+ struct Route {
+-    Route(unsigned n) : n(n), xs(new double[n]), ys(new double[n]) {}
++    Route(unsigned n_) : n(n_), xs(new double[n_]), ys(new double[n_]) {}
+     ~Route() {
+         delete [] xs;
+         delete [] ys;
+@@ -78,8 +78,8 @@ struct DebugPoint {
+     double x,y;
+ };
+ struct DebugLine {
+-    DebugLine(double x0,double y0,double x1,double y1,unsigned colour) 
+-        : x0(x0),y0(y0),x1(x1),y1(y1),colour(colour) {}
++    DebugLine(double x0_,double y0_,double x1_,double y1_,unsigned colour_) 
++        : x0(x0_),y0(y0_),x1(x1_),y1(y1_),colour(colour_) {}
+     double x0,y0,x1,y1;
+     unsigned colour;
+ };
+@@ -92,7 +92,7 @@ public:
+     double getMax(vpsc::Dim d) const {
+         return max[d];
+     }
+-    ScanObject(unsigned id) : id(id) {}
++    ScanObject(unsigned id_) : id(id_) {}
+ protected:
+     double min[2], max[2];
+ };
+@@ -122,15 +122,15 @@ public:
+         updateBoundingBox();
+     }
+     // Edge with a non-trivial route
+-    Edge(unsigned id, unsigned start, unsigned end, Route* route)
+-    : ScanObject(id), startNode(start), endNode(end), route(route)
++    Edge(unsigned id_, unsigned start, unsigned end, Route* route_)
++    : ScanObject(id_), startNode(start), endNode(end), route(route_)
+     {
+         updateBoundingBox();
+     }
+     // Edge with a trivial route
+-    Edge(unsigned id, unsigned start, unsigned end,
++    Edge(unsigned id_, unsigned start, unsigned end,
+             double x1, double y1, double x2, double y2) 
+-    : ScanObject(id), startNode(start), endNode(end) {
++    : ScanObject(id_), startNode(start), endNode(end) {
+         route = new Route(2);
+         route->xs[0]=x1; route->ys[0]=y1;
+         route->xs[1]=x2; route->ys[1]=y2;
+@@ -254,8 +254,8 @@ public:
+                  // a violated constraint
+     bool open; // a node is opened (if scan is true) when the scanline first reaches
+                // its boundary and closed when the scanline leaves it.
+-    Node(unsigned id, vpsc::Rectangle const * r) :
+-        ScanObject(id),cluster(nullptr),
++    Node(unsigned id_, vpsc::Rectangle const * r) :
++        ScanObject(id_),cluster(nullptr),
+         edge(nullptr),dummy(false),scan(true),active(true),open(false) { 
+             for(unsigned i=0;i<2;i++) {
+                 pos[i]=r->getCentreD(i);
+@@ -264,8 +264,8 @@ public:
+                 length[i]=r->length(i);
+             }
+     }
+-    Node(unsigned id, const double x, const double y) :
+-        ScanObject(id),cluster(nullptr),
++    Node(unsigned id_, const double x, const double y) :
++        ScanObject(id_),cluster(nullptr),
+         edge(nullptr),dummy(false),scan(false),active(true),open(false) {
+             pos[vpsc::HORIZONTAL]=x;
+             pos[vpsc::VERTICAL]=y;
+@@ -285,8 +285,8 @@ private:
+     friend void sortNeighbours(const vpsc::Dim dim, Node * v, Node * l, Node * r, 
+         const double conjpos, std::vector<Edge*> const & openEdges, 
+         std::vector<Node *>& L, std::vector<Node *>& nodes);
+-    Node(const unsigned id, const double x, const double y, Edge* e) : 
+-        ScanObject(id),cluster(nullptr),
++    Node(const unsigned id_, const double x, const double y, Edge* e) : 
++        ScanObject(id_),cluster(nullptr),
+         edge(e),dummy(true),scan(false),active(false)  {
+             pos[vpsc::HORIZONTAL]=x;
+             pos[vpsc::VERTICAL]=y;
+@@ -327,17 +327,17 @@ typedef std::set<Node*,CmpNodePos> NodeSet;
+ // such that b is placed at u+t(v-u).
+ struct LinearConstraint {
+     LinearConstraint(
+-            Node const & u, 
+-            Node const & v,
+-            Node const & b,
+-            double w)
+-        : u(u.id),v(v.id),b(b.id),w(w)
++            Node const & u_, 
++            Node const & v_,
++            Node const & b_,
++            double w_)
++        : u(u_.id),v(v_.id),b(b_.id),w(w_)
+     {
+         // from cosine rule: ub.uv/|uv|=|ub|cos(theta)
+-        double uvx = v.pos[0] - u.pos[0],
+-               uvy = v.pos[1] - u.pos[1],
+-               ubx = b.pos[0] - u.pos[0],
+-               uby = b.pos[1] - u.pos[1],
++        double uvx = v_.pos[0] - u_.pos[0],
++               uvy = v_.pos[1] - u_.pos[1],
++               ubx = b_.pos[0] - u_.pos[0],
++               uby = b_.pos[1] - u_.pos[1],
+                duv2 = uvx * uvx + uvy * uvy;
+         if(duv2 < 0.0001) {
+             t=0;

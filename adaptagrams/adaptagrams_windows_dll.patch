@@ -1,0 +1,64 @@
+diff --git a/cmake/AdaptagramsLibrary.cmake b/cmake/AdaptagramsLibrary.cmake
+index 8725042f..a4d82408 100644
+--- a/cmake/AdaptagramsLibrary.cmake
++++ b/cmake/AdaptagramsLibrary.cmake
+@@ -51,6 +51,9 @@ function(adaptagrams_add_library)
+     if(ALIB_OPTIONAL_CAIROMM AND DEFINED HAVE_CAIROMM AND HAVE_CAIROMM)
+         target_include_directories(${_obj} PRIVATE ${CAIROMM_INCLUDE_DIRS})
+     endif()
++    if(ALIB_PUBLIC_LINK_LIBS)
++        target_link_libraries(${_obj} PRIVATE ${ALIB_PUBLIC_LINK_LIBS})
++    endif()
+ 
+     set(_variants "")
+     foreach(_kind STATIC SHARED)
+@@ -69,6 +72,10 @@ function(adaptagrams_add_library)
+             if(WIN32 AND _kind STREQUAL "STATIC")
+                 set_target_properties(${_variant} PROPERTIES OUTPUT_NAME ${ALIB_NAME}_static)
+             endif()
++            if(_kind STREQUAL "SHARED")
++                string(TOUPPER ${ALIB_NAME} _definition_name)
++                target_compile_definitions(${_variant} INTERFACE LIB${_definition_name}_DLL)
++            endif()
+ 
+             if(ALIB_PUBLIC_INCLUDE_DIRS)
+                 foreach(_inc IN LISTS ALIB_PUBLIC_INCLUDE_DIRS)
+diff --git a/cola/libvpsc/rectangle.h b/cola/libvpsc/rectangle.h
+index b87d54f2..0971eb63 100644
+--- a/cola/libvpsc/rectangle.h
++++ b/cola/libvpsc/rectangle.h
+@@ -34,6 +34,12 @@
+ 
+ #include "libvpsc/assertions.h"
+ 
++#if defined(_WIN32) && defined(LIBVPSC_DLL)
++#  define LIBVPSC_DATA __declspec(dllimport)
++#else
++#  define LIBVPSC_DATA
++#endif
++
+ namespace vpsc {
+ 
+ //! @brief Indicates the x- or y-dimension.
+@@ -235,7 +241,7 @@ public:
+      * this value so that it is not included in the computation of forces,
+      * positions, etc.
+      */
+-    static double xBorder,yBorder;
++    static LIBVPSC_DATA double xBorder,yBorder;
+     static void setXBorder(double x) {xBorder=x;}
+     static void setYBorder(double y) {yBorder=y;}
+     void print(FILE *fp=stdout) const;
+diff --git a/cola/libavoid/vertices.h b/cola/libavoid/vertices.h
+index 03f0ddf6..b6847925 100644
+--- a/cola/libavoid/vertices.h
++++ b/cola/libavoid/vertices.h
+@@ -48,7 +48,7 @@ typedef unsigned int ConnDirFlags;
+ typedef unsigned short VertIDProps;
+ 
+ 
+-class VertID
++class AVOID_EXPORT VertID
+ {
+     public:
+         unsigned int objID;

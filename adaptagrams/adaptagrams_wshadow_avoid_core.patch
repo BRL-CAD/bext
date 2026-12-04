@@ -1,0 +1,228 @@
+diff --git a/cola/libavoid/actioninfo.cpp b/cola/libavoid/actioninfo.cpp
+index b896cb96..d9488068 100644
+--- a/cola/libavoid/actioninfo.cpp
++++ b/cola/libavoid/actioninfo.cpp
+@@ -118,7 +118,7 @@ JunctionRef *ActionInfo::junction(void) const
+ }
+ 
+ 
+-void ActionInfo::addConnEndUpdate(const unsigned int type, 
++void ActionInfo::addConnEndUpdate(const unsigned int updateType, 
+         const ConnEnd& connEnd, bool isConnPinMoveUpdate)
+ {
+     bool alreadyExists = false;
+@@ -126,7 +126,7 @@ void ActionInfo::addConnEndUpdate(const unsigned int type,
+             conn != conns.end(); ++conn)
+     {
+         // Look for an existing queued change to the same end.
+-        if (conn->first == type)
++        if (conn->first == updateType)
+         {
+             // Found a queued change to the same endpoint of the
+             // connector. If this is a pin change as a result of a
+@@ -147,7 +147,7 @@ void ActionInfo::addConnEndUpdate(const unsigned int type,
+     if (!alreadyExists)
+     {
+         // Matching change not found, so add this one.
+-        conns.push_back(std::make_pair(type, connEnd));
++        conns.push_back(std::make_pair(updateType, connEnd));
+     }
+ }
+ 
+diff --git a/cola/libavoid/actioninfo.h b/cola/libavoid/actioninfo.h
+index 32f009f1..4b6c1661 100644
+--- a/cola/libavoid/actioninfo.h
++++ b/cola/libavoid/actioninfo.h
+@@ -69,7 +69,7 @@ class ActionInfo {
+         ShapeRef *shape(void) const;
+         ConnRef *conn(void) const;
+         JunctionRef *junction(void) const;
+-        void addConnEndUpdate(const unsigned int type, const ConnEnd& connEnd,
++        void addConnEndUpdate(const unsigned int updateType, const ConnEnd& connEnd,
+                 bool isConnPinMoveUpdate);
+         bool operator==(const ActionInfo& rhs) const;
+         bool operator<(const ActionInfo& rhs) const;
+diff --git a/cola/libavoid/connector.cpp b/cola/libavoid/connector.cpp
+index 24ab289d..604a5acc 100644
+--- a/cola/libavoid/connector.cpp
++++ b/cola/libavoid/connector.cpp
+@@ -1693,14 +1693,14 @@ static bool posInlineWithConnEndSegs(const double pos, const size_t dim,
+     return false;
+ }
+ 
+-ConnectorCrossings::ConnectorCrossings(Avoid::Polygon& poly, bool polyIsConn,
+-        Avoid::Polygon& conn, ConnRef *polyConnRef, ConnRef *connConnRef)
+-    : poly(poly),
+-      polyIsConn(polyIsConn),
+-      conn(conn),
++ConnectorCrossings::ConnectorCrossings(Avoid::Polygon& poly_, bool polyIsConn_,
++        Avoid::Polygon& conn_, ConnRef *polyConnRef_, ConnRef *connConnRef_)
++    : poly(poly_),
++      polyIsConn(polyIsConn_),
++      conn(conn_),
+       checkForBranchingSegments(false),
+-      polyConnRef(polyConnRef),
+-      connConnRef(connConnRef),
++      polyConnRef(polyConnRef_),
++      connConnRef(connConnRef_),
+       crossingPoints(nullptr),
+       pointOrders(nullptr),
+       sharedPaths(nullptr)
+diff --git a/cola/libavoid/geomtypes.cpp b/cola/libavoid/geomtypes.cpp
+index 4987834c..53b2fbfe 100644
+--- a/cola/libavoid/geomtypes.cpp
++++ b/cola/libavoid/geomtypes.cpp
+@@ -144,8 +144,8 @@ ReferencingPolygon::ReferencingPolygon(const Polygon& poly, const Router *router
+             {
+                 if ((*sh)->id() == poly.ps[i].id)
+                 {
+-                    const Polygon& poly = (*sh)->polygon();
+-                    polyPtr = &poly;
++                    const Polygon& shapePoly = (*sh)->polygon();
++                    polyPtr = &shapePoly;
+                     break;
+                 }
+             }
+diff --git a/cola/libavoid/hyperedgeimprover.cpp b/cola/libavoid/hyperedgeimprover.cpp
+index bf7c357c..68f262b7 100644
+--- a/cola/libavoid/hyperedgeimprover.cpp
++++ b/cola/libavoid/hyperedgeimprover.cpp
+@@ -724,10 +724,10 @@ void HyperedgeImprover::outputHyperedgesToSVG(unsigned int pass,
+             activeSegment->settled() ? "red" : "orange");
+     }
+ 
+-    for (JunctionSet::iterator curr = m_hyperedge_tree_roots.begin();
+-            curr != m_hyperedge_tree_roots.end(); ++curr)
++    for (JunctionSet::iterator juncIt = m_hyperedge_tree_roots.begin();
++            juncIt != m_hyperedge_tree_roots.end(); ++juncIt)
+     {
+-        HyperedgeTreeNode *node = m_hyperedge_tree_junctions[*curr];
++        HyperedgeTreeNode *node = m_hyperedge_tree_junctions[*juncIt];
+ 
+         node->outputEdgesExcept(fp, nullptr);
+     }
+diff --git a/cola/libavoid/hyperedgetree.cpp b/cola/libavoid/hyperedgetree.cpp
+index b9cf1a0d..29c38526 100644
+--- a/cola/libavoid/hyperedgetree.cpp
++++ b/cola/libavoid/hyperedgetree.cpp
+@@ -391,8 +391,8 @@ bool HyperedgeTreeNode::isImmovable(void) const
+ // Constructs a new hyperedge tree edge, given two endpoint nodes.
+ //
+ HyperedgeTreeEdge::HyperedgeTreeEdge(HyperedgeTreeNode *node1,
+-        HyperedgeTreeNode *node2, ConnRef *conn)
+-    : conn(conn),
++        HyperedgeTreeNode *node2, ConnRef *conn_)
++    : conn(conn_),
+       hasFixedRoute(false)
+ {
+     if (conn)
+diff --git a/cola/libavoid/hyperedgetree.h b/cola/libavoid/hyperedgetree.h
+index 91c30ad5..d8012f98 100644
+--- a/cola/libavoid/hyperedgetree.h
++++ b/cola/libavoid/hyperedgetree.h
+@@ -96,7 +96,7 @@ struct HyperedgeTreeNode
+ struct HyperedgeTreeEdge
+ {
+     HyperedgeTreeEdge(HyperedgeTreeNode *node1, HyperedgeTreeNode *node2,
+-            ConnRef *conn);
++            ConnRef *conn_);
+ 
+     HyperedgeTreeNode *followFrom(HyperedgeTreeNode *from) const;
+     bool zeroLength(void) const;
+diff --git a/cola/libavoid/makepath.cpp b/cola/libavoid/makepath.cpp
+index 950cbc9c..60b37e52 100644
+--- a/cola/libavoid/makepath.cpp
++++ b/cola/libavoid/makepath.cpp
+@@ -1008,14 +1008,14 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
+                 // another time since the current edge will be a dummy 
+                 // zero-length edge.
+                 VertInf *replacementTar = other;
+-                for (EdgeInfList::const_iterator it = 
++                for (EdgeInfList::const_iterator it2 = 
+                         replacementTar->orthogVisList.begin(); 
+-                        it != replacementTar->orthogVisList.end(); ++it)
++                        it2 != replacementTar->orthogVisList.end(); ++it2)
+                 {
+-                    EdgeInf *edge = *it;
+-                    VertInf *other = edge->otherVert(replacementTar);
+-                    if ((other == tar) || 
+-                            (other->point == tar->point))
++                    EdgeInf *edge2 = *it2;
++                    VertInf *other2 = edge2->otherVert(replacementTar);
++                    if ((other2 == tar) || 
++                            (other2->point == tar->point))
+                     {
+                         // Ignore edge we came from, or zero-length edges.
+                         continue;
+@@ -1024,7 +1024,7 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
+                     // Determine possible target endpoint directions and 
+                     // position.
+                     determineEndPointLocation(dist, start, replacementTar,
+-                            other, 2);
++                            other2, 2);
+                 }
+                 continue;
+             }
+@@ -1296,11 +1296,11 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
+             // this ANode via.
+             node.prevNode = bestNode;
+ 
+-            VertInf *prevInf = (bestNode->prevNode) ?
++            VertInf *nodePrevInf = (bestNode->prevNode) ?
+                     bestNode->prevNode->inf : nullptr;
+ 
+             // Don't bother looking at the segment we just arrived along.
+-            if (prevInf && (prevInf == node.inf))
++            if (nodePrevInf && (nodePrevInf == node.inf))
+             {
+                 continue;
+             }
+@@ -1468,9 +1468,9 @@ void AStarPathPrivate::search(ConnRef *lineRef, VertInf *src, VertInf *tar, Vert
+ 
+     
+             // Check to see if already on PENDING
+-            std::list<ANode *>::const_iterator finish = node.inf->aStarPendingNodes.end();
++            std::list<ANode *>::const_iterator pendingFinish = node.inf->aStarPendingNodes.end();
+             for (std::list<ANode *>::const_iterator currInd = 
+-                    node.inf->aStarPendingNodes.begin(); currInd != finish; ++currInd)
++                    node.inf->aStarPendingNodes.begin(); currInd != pendingFinish; ++currInd)
+             {
+                 ati = **currInd;
+                 // The (node.prevNode == ati.prevNode) is redundant, but may
+diff --git a/cola/libavoid/mtst.cpp b/cola/libavoid/mtst.cpp
+index d6c288ff..52950c70 100644
+--- a/cola/libavoid/mtst.cpp
++++ b/cola/libavoid/mtst.cpp
+@@ -73,12 +73,12 @@ struct delete_vertex
+ };
+ 
+ 
+-MinimumTerminalSpanningTree::MinimumTerminalSpanningTree(Router *router,
+-        std::set<VertInf *> terminals, JunctionHyperedgeTreeNodeMap *hyperedgeTreeJunctions)
+-    : router(router),
++MinimumTerminalSpanningTree::MinimumTerminalSpanningTree(Router *router_,
++        std::set<VertInf *> terminals_, JunctionHyperedgeTreeNodeMap *hyperedgeTreeJunctions_)
++    : router(router_),
+       isOrthogonal(true),
+-      terminals(terminals),
+-      hyperedgeTreeJunctions(hyperedgeTreeJunctions),
++      terminals(terminals_),
++      hyperedgeTreeJunctions(hyperedgeTreeJunctions_),
+       m_rootJunction(nullptr),
+       bendPenalty(2000),
+       dimensionChangeVertexID(0, 42)
+@@ -286,14 +286,6 @@ void MinimumTerminalSpanningTree::constructSequential(void)
+     //
+     TIMER_START(router, tmHyperedgeForest);
+ 
+-    // Vertex heap for extended Dijkstra's algorithm.
+-    std::vector<VertInf *> vHeap;
+-    HeapCmpVertInf vHeapCompare;
+-
+-    // Bridging edge heap for the extended Kruskal's algorithm.
+-    std::vector<EdgeInf *> beHeap;
+-    CmpEdgeInf beHeapCompare;
+-
+ #ifdef DEBUGHANDLER
+     if (router->debugHandler())
+     {

@@ -1,0 +1,420 @@
+diff --git a/cola/libavoid/obstacle.cpp b/cola/libavoid/obstacle.cpp
+index ac7139b3..aec85be2 100644
+--- a/cola/libavoid/obstacle.cpp
++++ b/cola/libavoid/obstacle.cpp
+@@ -122,10 +122,10 @@ void Obstacle::setNewPoly(const Polygon& poly)
+     // It may be that the polygon for the obstacle has been updated after
+     // creating the shape.  These events may have been combined for a single
+     // transaction, so update pin positions.
+-    for (ShapeConnectionPinSet::iterator curr =
+-            m_connection_pins.begin(); curr != m_connection_pins.end(); ++curr)
++    for (ShapeConnectionPinSet::iterator pinIt =
++            m_connection_pins.begin(); pinIt != m_connection_pins.end(); ++pinIt)
+     {
+-        ShapeConnectionPin *pin = *curr;
++        ShapeConnectionPin *pin = *pinIt;
+         pin->updatePosition(m_polygon);
+     }
+ }
+diff --git a/cola/libavoid/orthogonal.cpp b/cola/libavoid/orthogonal.cpp
+index f213955f..c685f4e7 100644
+--- a/cola/libavoid/orthogonal.cpp
++++ b/cola/libavoid/orthogonal.cpp
+@@ -1763,20 +1763,20 @@ extern void generateStaticOrthogonalVisGraph(Router *router)
+     if (router->debugHandler())
+     {
+         std::vector<Box> obstacleBoxes;
+-        ObstacleList::iterator obstacleIt = router->m_obstacles.begin();
++        ObstacleList::iterator obsIt = router->m_obstacles.begin();
+         for (unsigned i = 0; i < n; i++)
+         {
+-            Obstacle *obstacle = *obstacleIt;
++            Obstacle *obstacle = *obsIt;
+             JunctionRef *junction = dynamic_cast<JunctionRef *> (obstacle);
+             if (junction && ! junction->positionFixed())
+             {
+                 // Junctions that are free to move are not treated as obstacles.
+-                ++obstacleIt;
++                ++obsIt;
+                 continue;
+             }
+             Box bbox = obstacle->routingBox();
+             obstacleBoxes.push_back(bbox);
+-            ++obstacleIt;
++            ++obsIt;
+         }
+         router->debugHandler()->updateObstacleBoxes(obstacleBoxes);
+     }
+@@ -2461,11 +2461,11 @@ typedef std::list<ShiftSegment *> ShiftSegmentPtrList;
+ class PotentialSegmentConstraint
+ {
+     public:
+-        PotentialSegmentConstraint(size_t index1, size_t index2,
+-                const Variables& vs)
+-            : index1(index1),
+-              index2(index2),
+-              vs(vs)
++        PotentialSegmentConstraint(size_t index1_, size_t index2_,
++                const Variables& vs_)
++            : index1(index1_),
++              index2(index2_),
++              vs(vs_)
+         {
+         }
+ 
+diff --git a/cola/libavoid/router.cpp b/cola/libavoid/router.cpp
+index ff51ae3b..1741f456 100644
+--- a/cola/libavoid/router.cpp
++++ b/cola/libavoid/router.cpp
+@@ -1800,7 +1800,7 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+         }
+ 
+         Point start = conn->m_route.ps[0];
+-        Point end = conn->m_route.ps[conn->m_route.size() - 1];
++        Point endPt = conn->m_route.ps[conn->m_route.size() - 1];
+ 
+         double conndist = conn->m_route_dist;
+ 
+@@ -1830,8 +1830,8 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 offy = p1.y;
+                 a = start.x;
+                 b = start.y - offy;
+-                c = end.x;
+-                d = end.y - offy;
++                c = endPt.x;
++                d = endPt.y - offy;
+ 
+                 min = std::min(p1.x, p2.x);
+                 max = std::max(p1.x, p2.x);
+@@ -1842,8 +1842,8 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 offy = p1.x;
+                 a = start.y;
+                 b = start.x - offy;
+-                c = end.y;
+-                d = end.x - offy;
++                c = endPt.y;
++                d = endPt.x - offy;
+ 
+                 min = std::min(p1.y, p2.y);
+                 max = std::max(p1.y, p2.y);
+@@ -1853,7 +1853,7 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 // Need to do rotation
+                 Point n_p2(p2.x - p1.x, p2.y - p1.y);
+                 Point n_start(start.x - p1.x, start.y - p1.y);
+-                Point n_end(end.x - p1.x, end.y - p1.y);
++                Point n_end(endPt.x - p1.x, endPt.y - p1.y);
+                 //db_printf("n_p2:    (%.1f, %.1f)\n", n_p2.x, n_p2.y);
+                 //db_printf("n_start: (%.1f, %.1f)\n", n_start.x, n_start.y);
+                 //db_printf("n_end:   (%.1f, %.1f)\n", n_end.x, n_end.y);
+@@ -1864,7 +1864,7 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 Point r_p1(0, 0);
+                 Point r_p2 = n_p2;
+                 start = n_start;
+-                end = n_end;
++                endPt = n_end;
+ 
+                 double cosv = cos(theta);
+                 double sinv = sin(theta);
+@@ -1873,11 +1873,11 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 r_p2.y = cosv * n_p2.y + sinv * n_p2.x;
+                 start.x = cosv * n_start.x - sinv * n_start.y;
+                 start.y = cosv * n_start.y + sinv * n_start.x;
+-                end.x = cosv * n_end.x - sinv * n_end.y;
+-                end.y = cosv * n_end.y + sinv * n_end.x;
++                endPt.x = cosv * n_end.x - sinv * n_end.y;
++                endPt.y = cosv * n_end.y + sinv * n_end.x;
+                 //db_printf("r_p2:    (%.1f, %.1f)\n", r_p2.x, r_p2.y);
+                 //db_printf("r_start: (%.1f, %.1f)\n", start.x, start.y);
+-                //db_printf("r_end:   (%.1f, %.1f)\n", end.x, end.y);
++                //db_printf("r_end:   (%.1f, %.1f)\n", endPt.x, endPt.y);
+ 
+                 // This might be slightly off.
+                 if (fabs(r_p2.y) > 0.0001)
+@@ -1889,8 +1889,8 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+                 offy = r_p1.y;
+                 a = start.x;
+                 b = start.y - offy;
+-                c = end.x;
+-                d = end.y - offy;
++                c = endPt.x;
++                d = endPt.y - offy;
+ 
+                 min = std::min(r_p1.x, r_p2.x);
+                 max = std::max(r_p1.x, r_p2.x);
+@@ -1945,7 +1945,7 @@ void Router::markPolylineConnectorsNeedingReroutingForDeletedObstacle(
+             //db_printf("(%.1f, %.1f)\n", xp.x, xp.y);
+ 
+             e1 = euclideanDist(start, xp);
+-            e2 = euclideanDist(xp, end);
++            e2 = euclideanDist(xp, endPt);
+             estdist = e1 + e2;
+ 
+ 
+@@ -2595,10 +2595,10 @@ void Router::outputInstanceToSVG(std::string instanceName)
+     fprintf(fp, "<g inkscape:groupmode=\"layer\" "
+             "style=\"display: none;\" "
+             "inkscape:label=\"IdealJunctions\">\n");
+-    for (ObstacleList::iterator obstacleIt = m_obstacles.begin();
+-            obstacleIt != m_obstacles.end(); ++obstacleIt)
++    for (ObstacleList::iterator juncIt = m_obstacles.begin();
++            juncIt != m_obstacles.end(); ++juncIt)
+     {
+-        JunctionRef *junction = dynamic_cast<JunctionRef *> (*obstacleIt);
++        JunctionRef *junction = dynamic_cast<JunctionRef *> (*juncIt);
+         if (junction)
+         {
+             fprintf(fp, "<circle id=\"idealJunction-%u\" cx=\"%g\" cy=\"%g\" "
+diff --git a/cola/libavoid/scanline.cpp b/cola/libavoid/scanline.cpp
+index 9351c362..c8a2cd8b 100644
+--- a/cola/libavoid/scanline.cpp
++++ b/cola/libavoid/scanline.cpp
+@@ -50,15 +50,15 @@ bool CmpNodePos::operator() (const Node* u, const Node* v) const
+ }
+ 
+ 
+-Node::Node(Obstacle *v, const double p)
+-    : v(v),
++Node::Node(Obstacle *v_, const double p)
++    : v(v_),
+       c(nullptr),
+       ss(nullptr),
+       pos(p),
+       firstAbove(nullptr),
+       firstBelow(nullptr)
+ {
+-    Box bBox = v->routingBox();
++    Box bBox = v_->routingBox();
+     min[XDIM] = bBox.min.x;
+     min[YDIM] = bBox.min.y;
+     max[XDIM] = bBox.max.x;
+@@ -66,22 +66,22 @@ Node::Node(Obstacle *v, const double p)
+     //COLA_ASSERT(r->width()<1e40);
+ }
+ 
+-Node::Node(VertInf *c, const double p)
++Node::Node(VertInf *c_, const double p)
+     : v(nullptr),
+-      c(c),
++      c(c_),
+       ss(nullptr),
+       pos(p),
+       firstAbove(nullptr),
+       firstBelow(nullptr)
+ {
+-    min[XDIM] = max[XDIM] = c->point.x;
+-    min[YDIM] = max[YDIM] = c->point.y;
++    min[XDIM] = max[XDIM] = c_->point.x;
++    min[YDIM] = max[YDIM] = c_->point.y;
+ }
+ 
+-Node::Node(ShiftSegment *ss, const double p)
++Node::Node(ShiftSegment *ss_, const double p)
+     : v(nullptr),
+       c(nullptr),
+-      ss(ss),
++      ss(ss_),
+       pos(p),
+       firstAbove(nullptr),
+       firstBelow(nullptr)
+@@ -282,9 +282,9 @@ bool Node::isInsideShape(size_t dimension)
+ }
+ 
+ 
+-Event::Event(EventType t, Node *v, double p) 
++Event::Event(EventType t, Node *v_, double p) 
+     : type(t),
+-      v(v),
++      v(v_),
+       pos(p)
+ {
+ }
+diff --git a/cola/libavoid/scanline.h b/cola/libavoid/scanline.h
+index 5a6d0294..00c1cf16 100644
+--- a/cola/libavoid/scanline.h
++++ b/cola/libavoid/scanline.h
+@@ -116,7 +116,7 @@ typedef enum {
+ 
+ struct Event
+ {
+-    Event(EventType t, Node *v, double p);
++    Event(EventType t, Node *v_, double p);
+     
+     EventType type;
+     Node *v;
+diff --git a/cola/libavoid/visibility.cpp b/cola/libavoid/visibility.cpp
+index 3adadd44..57b8ca4c 100644
+--- a/cola/libavoid/visibility.cpp
++++ b/cola/libavoid/visibility.cpp
+@@ -171,12 +171,12 @@ void vertexVisibility(VertInf *point, VertInf *partner, bool knownNew,
+ class PointPair
+ {
+     public:
+-        PointPair(const Point& centerPoint, VertInf *inf)
++        PointPair(const Point& centerPoint_, VertInf *inf)
+             : vInf(inf),
+-              centerPoint(centerPoint)
++              centerPoint(centerPoint_)
+         {
+-            angle = rotationalAngle(vInf->point - centerPoint);
+-            distance = euclideanDist(centerPoint, vInf->point);
++            angle = rotationalAngle(vInf->point - centerPoint_);
++            distance = euclideanDist(centerPoint_, vInf->point);
+         }
+         bool operator<(const PointPair& rhs) const
+         {
+diff --git a/cola/libavoid/vpsc.cpp b/cola/libavoid/vpsc.cpp
+index 0a8efb0a..820d8ce2 100644
+--- a/cola/libavoid/vpsc.cpp
++++ b/cola/libavoid/vpsc.cpp
+@@ -58,11 +58,11 @@ static const double ZERO_UPPERBOUND=-1e-10;
+ static const double LAGRANGIAN_TOLERANCE=-1e-4;
+ 
+ 
+-IncSolver::IncSolver(Variables const &vs, Constraints const &cs)
+-    : m(cs.size()),
+-      cs(cs),
+-      n(vs.size()), 
+-      vs(vs),
++IncSolver::IncSolver(Variables const &vs_, Constraints const &cs_)
++    : m(cs_.size()),
++      cs(cs_),
++      n(vs_.size()), 
++      vs(vs_),
+       needsScaling(false)
+ {
+     for(unsigned i=0;i<n;++i) {
+@@ -134,13 +134,13 @@ struct node {
+     set<node*> out;
+ };
+ // useful in debugging - cycles would be BAD
+-bool IncSolver::constraintGraphIsCyclic(const unsigned n, Variable* const vs[]) {
++bool IncSolver::constraintGraphIsCyclic(const unsigned n_, Variable* const vs_[]) {
+     map<Variable*, node*> varmap;
+     vector<node*> graph;
+-    for(unsigned i=0;i<n;i++) {
++    for(unsigned i=0;i<n_;i++) {
+         node *u=new node;
+         graph.push_back(u);
+-        varmap[vs[i]]=u;
++        varmap[vs_[i]]=u;
+     }
+     for(unsigned i=0;i<n;i++) {
+         for(vector<Constraint*>::iterator c=vs[i]->in.begin();c!=vs[i]->in.end();++c) {
+@@ -398,10 +398,10 @@ void IncSolver::splitBlocks() {
+             f<<"    found split point: "<<*v<<" lm="<<v->lm<<endl;
+ #endif
+             splitCnt++;
+-            Block *b = v->left->block, *l=nullptr, *r=nullptr;
++            Block *bl = v->left->block, *l=nullptr, *r=nullptr;
+             COLA_ASSERT(v->left->block == v->right->block);
+-            //double pos = b->posn;
+-            b->split(l,r,v);
++            //double pos = bl->posn;
++            bl->split(l,r,v);
+             //l->posn=r->posn=pos;
+             //l->wposn = l->posn * l->weight;
+             //r->wposn = r->posn * r->weight;
+@@ -488,11 +488,11 @@ using std::copy;
+ #define __NOTNAN(p) (p)==(p)
+ 
+ 
+-Blocks::Blocks(vector<Variable*> const &vs) : vs(vs),nvs(vs.size()) {
++Blocks::Blocks(vector<Variable*> const &vs_) : vs(vs_),nvs(vs_.size()) {
+     blockTimeCtr=0;
+     m_blocks.resize(nvs);
+     for(size_t i=0;i<nvs;i++) {
+-        m_blocks[i] = new Block(this, vs[i]);
++        m_blocks[i] = new Block(this, vs_[i]);
+     }
+ }
+ Blocks::~Blocks(void)
+@@ -718,7 +718,7 @@ void Block::addVariable(Variable* v) {
+ #endif
+ */
+ }
+-Block::Block(Blocks *blocks, Variable* const v)
++Block::Block(Blocks *blocks_, Variable* const v)
+     : vars(new vector<Variable*>)
+     , posn(0)
+     //, weight(0)
+@@ -727,7 +727,7 @@ Block::Block(Blocks *blocks, Variable* const v)
+     , timeStamp(0)
+     , in(nullptr)
+     , out(nullptr)
+-    , blocks(blocks)
++    , blocks(blocks_)
+ {
+     if(v!=nullptr) {
+         v->offset=0;
+@@ -761,17 +761,17 @@ void Block::setUpInConstraints() {
+ void Block::setUpOutConstraints() {
+     setUpConstraintHeap(out,false);
+ }
+-void Block::setUpConstraintHeap(Heap* &h,bool in) {
++void Block::setUpConstraintHeap(Heap* &h,bool isIncoming) {
+     delete h;
+     h = new Heap();
+     for (Vit i=vars->begin();i!=vars->end();++i) {
+         Variable *v=*i;
+-        vector<Constraint*> *cs=in?&(v->in):&(v->out);
++        vector<Constraint*> *cs=isIncoming?&(v->in):&(v->out);
+         for (Cit j=cs->begin();j!=cs->end();++j) {
+             Constraint *c=*j;
+             c->timeStamp=blocks->blockTimeCtr;
+-            if ( ((c->left->block != this) && in) || 
+-                 ((c->right->block != this) && !in) )
++            if ( ((c->left->block != this) && isIncoming) || 
++                 ((c->right->block != this) && !isIncoming) )
+             {
+                 h->push(c);
+             }
+@@ -1290,13 +1290,13 @@ ostream& operator <<(ostream &os, const Block& b)
+     return os;
+ }
+ 
+-Constraint::Constraint(Variable *left, Variable *right, double gap, bool equality)
+-: left(left),
+-  right(right),
+-  gap(gap),
++Constraint::Constraint(Variable *left_, Variable *right_, double gap_, bool equality_)
++: left(left_),
++  right(right_),
++  gap(gap_),
+   timeStamp(0),
+   active(false),
+-  equality(equality),
++  equality(equality_),
+   unsatisfiable(false),
+   needsScaling(true),
+   creator(nullptr)
+diff --git a/cola/libavoid/vpsc.h b/cola/libavoid/vpsc.h
+index 947cb90e..a133f48f 100644
+--- a/cola/libavoid/vpsc.h
++++ b/cola/libavoid/vpsc.h
+@@ -178,12 +178,12 @@ public:
+     bool fixedDesiredPosition;
+     Constraints in;
+     Constraints out;
+-    inline Variable(const int id, const double desiredPos=-1.0,
+-            const double weight=1.0, const double scale=1.0)
+-        : id(id)
++    inline Variable(const int id_, const double desiredPos=-1.0,
++            const double weight_=1.0, const double scale_=1.0)
++        : id(id_)
+         , desiredPosition(desiredPos)
+-        , weight(weight)
+-        , scale(scale)
++        , weight(weight_)
++        , scale(scale_)
+         , offset(0)
+         , block(nullptr)
+         , visited(false)
+@@ -289,7 +289,7 @@ struct UnsatisfiableException {
+     Constraints path;
+ };
+ struct UnsatisfiedConstraint {
+-    UnsatisfiedConstraint(Constraint& c):c(c) {}
++    UnsatisfiedConstraint(Constraint& c_):c(c_) {}
+     Constraint& c;
+ };
+ /*

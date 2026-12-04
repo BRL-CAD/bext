@@ -1,0 +1,34 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 889607b9..e780cab6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -123,6 +123,7 @@ option(BUILD_TESTS "Enable building tests" ${_default_BUILD_TESTS})
+ option(ADAPTAGRAMS_DEFAULT_TO_STATIC "Chooser targets in CMake exported config files prefer static variant when both static and shared are built" OFF)
+ 
+ # Compiler Flags
++if(NOT MSVC)
+ include(CheckCXXCompilerFlag)
+ function(check_cxx_flag out_list flag)
+     string(REGEX REPLACE "[^A-Za-z0-9]" "_" _key "${flag}")
+@@ -141,6 +142,7 @@ check_cxx_flag(TGT_COMPILE_FLAGS "-Wsign-compare")
+ check_cxx_flag(TGT_COMPILE_FLAGS "-Woverloaded-virtual")
+ check_cxx_flag(TGT_COMPILE_FLAGS "-Wshadow")
+ check_cxx_flag(TGT_COMPILE_FLAGS "-Wswitch")
++endif()
+ 
+ # Header files
+ include(CheckIncludeFile)
+diff --git a/cmake/AdaptagramsLibrary.cmake b/cmake/AdaptagramsLibrary.cmake
+index 32f4b482..8725042f 100644
+--- a/cmake/AdaptagramsLibrary.cmake
++++ b/cmake/AdaptagramsLibrary.cmake
+@@ -66,6 +66,9 @@ function(adaptagrams_add_library)
+                 OUTPUT_NAME ${ALIB_NAME}
+                 POSITION_INDEPENDENT_CODE ON
+             )
++            if(WIN32 AND _kind STREQUAL "STATIC")
++                set_target_properties(${_variant} PROPERTIES OUTPUT_NAME ${ALIB_NAME}_static)
++            endif()
+ 
+             if(ALIB_PUBLIC_INCLUDE_DIRS)
+                 foreach(_inc IN LISTS ALIB_PUBLIC_INCLUDE_DIRS)

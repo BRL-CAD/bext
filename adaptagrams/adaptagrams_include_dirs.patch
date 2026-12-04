@@ -1,0 +1,27 @@
+diff --git a/cmake/AdaptagramsLibrary.cmake b/cmake/AdaptagramsLibrary.cmake
+index 8725042f..084f2f47 100644
+--- a/cmake/AdaptagramsLibrary.cmake
++++ b/cmake/AdaptagramsLibrary.cmake
+@@ -82,7 +82,7 @@ function(adaptagrams_add_library)
+                 endforeach()
+             endif()
+             target_include_directories(${_variant} PUBLIC
+-                $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++                $<INSTALL_INTERFACE:include>
+             )
+ 
+             if(ALIB_PUBLIC_DEFINITIONS)
+@@ -149,10 +149,10 @@ function(adaptagrams_add_library)
+             )
+         endforeach()
+         target_include_directories(${ALIB_NAME} INTERFACE
+-            $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++            $<INSTALL_INTERFACE:include>
+         )
+     else()
+         target_include_directories(${ALIB_NAME} INTERFACE
+-            $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++            $<INSTALL_INTERFACE:include>
+         )
+     endif()
+     if(ALIB_PUBLIC_DEFINITIONS)

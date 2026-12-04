@@ -1,0 +1,974 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 00000000..b47bccbb
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,276 @@
++cmake_minimum_required(VERSION 3.22)
++
++project(Adaptagrams VERSION 0.9.0)
++
++# Extra CMake support modules
++list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
++include(AdaptagramsLibrary)
++
++# Standards
++set(CMAKE_CXX_STANDARD 11)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
++set(CMAKE_CXX_EXTENSIONS OFF)
++
++# Output directories
++set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR} CACHE PATH "" FORCE)
++set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR} CACHE PATH "" FORCE)
++set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR} CACHE PATH "" FORCE)
++
++# use ccache if available
++option(ENABLE_CCACHE "Use ccache if available" ON)
++if(ENABLE_CCACHE AND NOT MSVC)
++    find_program(CCACHE_PROGRAM ccache)
++    if(CCACHE_PROGRAM)
++        message(STATUS "Found ccache in ${CCACHE_PROGRAM}")
++        set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE "${CCACHE_PROGRAM}")
++    endif()
++endif()
++
++# Build shared and static unless disabled by user
++if (NOT DEFINED BUILD_SHARED_LIBS)
++    set(BUILD_SHARED_LIBS ON)
++endif()
++if (NOT DEFINED BUILD_STATIC_LIBS)
++    set(BUILD_STATIC_LIBS ON)
++endif()
++
++# Set an RPATH value on install
++if(NOT DEFINED LIB_DIR)
++    set(LIB_DIR lib)
++endif()
++set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/${LIB_DIR}")
++
++# Adaptagrams uses Cario for some debug outputs - it is an optional dependency.
++# If the user hasn't told us what to do about tests, or if they have already
++# told us to build them, check and see if we have Cairo available.
++if(NOT DEFINED BUILD_TESTS OR BUILD_TESTS)
++    # optional cairo package
++    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
++	set(package_name cairomm-1.16)
++    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
++	set(package_name cairomm-svg-1.16)
++    else()
++	set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
++    endif()
++
++    if(DEFINED package_name)
++	find_package(PkgConfig)
++	if(PkgConfig_FOUND)
++	    pkg_check_modules(CAIROMM ${package_name})
++	    if(CAIROMM_FOUND)
++		set(HAVE_CAIROMM 1 CACHE BOOL "have cairomm on system" FORCE)
++		message(STATUS "CAIROMM_INCLUDE_DIRS: ${CAIROMM_INCLUDE_DIRS}")
++		message(STATUS "CAIROMM_LIBRARY_DIRS: ${CAIROMM_LIBRARY_DIRS}")
++		message(STATUS "CAIROMM_LIBRARIES: ${CAIROMM_LIBRARIES}")
++		message(STATUS "CAIROMM_CFLAGS: ${CAIROMM_CFLAGS}")
++		message(STATUS "CAIROMM_LDFLAGS: ${CAIROMM_LDFLAGS}")
++	    else()
++		message(STATUS "${package_name} NOT FOUND")
++		set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
++	    endif()
++	else()
++	    message(STATUS "PkgConfig NOT FOUND")
++	    set(HAVE_CAIROMM 0 CACHE BOOL "" FORCE)
++	endif()
++    endif()
++
++    if (BUILD_TESTS AND NOT HAVE_CAIROMM)
++	# Since BUILD_TESTS can't work without Cairo, explicitly override the
++	# user supplied BUILD_TESTS activation.
++	message(WARNING "BUILD_TESTS enabled, but Cairo not found - disabling")
++	unset(BUILD_TESTS CACHE)
++	unset(BUILD_TESTS)
++    endif()
++endif()
++if(DEFINED HAVE_CAIROMM AND HAVE_CAIROMM)
++  set(_default_BUILD_TESTS ON)
++else()
++  set(_default_BUILD_TESTS OFF)
++endif()
++
++# The optional Python support requires both Python and SWIG.  Like the debug
++# case, check if we have what we need.
++if(NOT DEFINED BUILD_SWIG_PYTHON OR BUILD_SWIG_PYTHON)
++    find_package(SWIG COMPONENTS python)
++    find_package(Python COMPONENTS Interpreter Development.Module)
++    if(BUILD_SWIG_PYTHON)
++	if (NOT SWIG_FOUND OR NOT Python_FOUND)
++	    # Since BUILD_SWIG_PYTHON can't work without SWIG and Python,
++	    # explicitly override the user supplied BUILD_SWIG_PYTHON
++	    # activation in this situation.
++	    message(WARNING "BUILD_SWIG_PYTHON enabled, but not all necessary components were found - disabling")
++	    message(FATAL_ERROR "SWIG/Python search status: SWIG: ${SWIG_FOUND} Python: ${Python_FOUND}")
++	    unset(BUILD_SWIG_PYTHON CACHE)
++	    unset(BUILD_SWIG_PYTHON)
++	endif()
++    endif()
++endif()
++
++
++# Build options
++option(BUILD_SWIG_PYTHON "Enable building swig python wrapper" OFF)
++option(BUILD_TESTS "Enable building tests" ${_default_BUILD_TESTS})
++
++# If you enable the following option, find_package calls identifying the
++# installed version from these outputs will prefer to use the static versions
++# of the libraries even if shared versions are present.  I.e. if you don't
++# target a specific type, and this option is set, parent code find_package
++# calls will preferentially get the static versions of the libraries.
++option(ADAPTAGRAMS_DEFAULT_TO_STATIC "Chooser targets in CMake exported config files prefer static variant when both static and shared are built" OFF)
++
++# Compiler Flags
++include(CheckCXXCompilerFlag)
++function(check_cxx_flag out_list flag)
++    string(REGEX REPLACE "[^A-Za-z0-9]" "_" _key "${flag}")
++    check_cxx_compiler_flag("${flag}" HAVE_FLAG_${_key})
++    if(HAVE_FLAG_${_key})
++	list(APPEND ${out_list} "${flag}")
++	set(${out_list} "${${out_list}}" PARENT_SCOPE)
++    endif()
++endfunction()
++set(TGT_COMPILE_FLAGS "")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wall")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wpointer-arith")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wcast-align")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wsign-compare")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Woverloaded-virtual")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wshadow")
++check_cxx_flag(TGT_COMPILE_FLAGS "-Wswitch")
++
++# Header files
++include(CheckIncludeFile)
++CHECK_INCLUDE_FILE(dlfcn.h HAVE_DLFCN_H)
++CHECK_INCLUDE_FILE(inttypes.h HAVE_INTTYPES_H)
++CHECK_INCLUDE_FILE(stdint.h HAVE_STDINT_H)
++CHECK_INCLUDE_FILE(stdio.h HAVE_STDIO_H)
++CHECK_INCLUDE_FILE(stdlib.h HAVE_STDLIB_H)
++CHECK_INCLUDE_FILE(strings.h HAVE_STRINGS_H)
++CHECK_INCLUDE_FILE(string.h HAVE_STRING_H)
++CHECK_INCLUDE_FILE(sys/stat.h HAVE_SYS_STAT_H)
++CHECK_INCLUDE_FILE(sys/types.h HAVE_SYS_TYPES_H)
++CHECK_INCLUDE_FILE(unistd.h HAVE_UNISTD_H)
++
++# Write config header file
++configure_file(
++    ${CMAKE_SOURCE_DIR}/cola/libcola/config.h.cmake.in 
++    ${CMAKE_SOURCE_DIR}/cola/libcola/config.h
++)
++
++if(BUILD_TESTS)
++    enable_testing()
++endif()
++
++# Global accumulator used by the helper for final export step
++set(ADAPTAGRAMS_EXPORT_TARGETS "")
++
++# Ready for the main source files
++add_subdirectory(cola)
++
++# ------------------------------------------------------------------------------
++# Optional SWIG Python module
++# ------------------------------------------------------------------------------
++# TODO - should this be in the cola subdirectory?
++if(BUILD_SWIG_PYTHON)
++    message(STATUS "Building Adaptagrams SWIG Python extension")
++    set(generated_file ${CMAKE_BINARY_DIR}/adaptagrams_wrap.cxx)
++    execute_process(
++	OUTPUT_FILE ${CMAKE_BINARY_DIR}/adaptagrams_wrap.cxx
++	COMMAND ${SWIG_EXECUTABLE} -DNDEBUG -c++ -python
++	-outdir ${CMAKE_BINARY_DIR}
++	-o ${generated_file} adaptagrams.i
++	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}/cola
++    )
++    if(NOT EXISTS ${generated_file})
++	message(FATAL_ERROR "did not generate: ${generated_file}")
++    endif()
++
++    python_add_library(
++	_adaptagrams
++	MODULE WITH_SOABI
++	${generated_file}
++    )
++
++    set_target_properties(
++	_adaptagrams
++	PROPERTIES
++	CXX_STANDARD 11
++	CXX_STANDARD_REQUIRED ON
++	CXX_EXTENSIONS OFF
++    )
++
++    target_compile_definitions(
++	_adaptagrams
++	PRIVATE
++	USE_ASSERT_EXCEPTIONS
++	SWIG_PYTHON_SILENT_MEMLEAK
++    )
++
++    target_include_directories(
++	_adaptagrams
++	PUBLIC
++	${CMAKE_SOURCE_DIR}/cola
++    )
++
++    target_link_libraries(
++	_adaptagrams
++	PRIVATE
++	avoid
++	cola
++	dialect
++	topology
++	vpsc
++    )
++
++    install(TARGETS _adaptagrams DESTINATION lib/adaptagrams)
++    install(FILES ${CMAKE_SOURCE_DIR}/cola/__init__.py DESTINATION lib/adaptagrams)
++    install(FILES ${CMAKE_BINARY_DIR}/adaptagrams.py DESTINATION lib/adaptagrams)
++endif()
++
++# ------------------------------------------------------------------------------
++# Export / Package Configuration
++# ------------------------------------------------------------------------------
++include(CMakePackageConfigHelpers)
++
++write_basic_package_version_file(
++    "${CMAKE_CURRENT_BINARY_DIR}/AdaptagramsConfigVersion.cmake"
++    VERSION ${PROJECT_VERSION}
++    COMPATIBILITY SameMajorVersion
++)
++
++# Collect built components from the global property
++get_property(_adaptagrams_components GLOBAL PROPERTY ADAPTAGRAMS_BUILT_COMPONENTS)
++if(NOT _adaptagrams_components)
++    set(_adaptagrams_components "")
++endif()
++# Normalize list
++list(REMOVE_DUPLICATES _adaptagrams_components)
++list(SORT _adaptagrams_components)
++set(ADAPTAGRAMS_BUILT_COMPONENTS "${_adaptagrams_components}")
++configure_file(
++    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/AdaptagramsConfig.cmake.in"
++    "${CMAKE_CURRENT_BINARY_DIR}/AdaptagramsConfig.cmake"
++    @ONLY
++)
++
++# Install the export set (targets added via adaptagrams_add_library)
++install(
++    EXPORT AdaptagramsTargets
++    NAMESPACE adaptagrams::
++    DESTINATION lib/cmake/Adaptagrams
++    FILE AdaptagramsTargets.cmake
++)
++
++# Install the package config & version file
++install(
++    FILES
++    "${CMAKE_CURRENT_BINARY_DIR}/AdaptagramsConfig.cmake"
++    "${CMAKE_CURRENT_BINARY_DIR}/AdaptagramsConfigVersion.cmake"
++    DESTINATION lib/cmake/Adaptagrams
++)
++
++# Local Variables:
++# tab-width: 8
++# mode: cmake
++# indent-tabs-mode: t
++# End:
++# ex: shiftwidth=4 tabstop=8 cino=N-s
+diff --git a/cmake/AdaptagramsConfig.cmake.in b/cmake/AdaptagramsConfig.cmake.in
+new file mode 100644
+index 00000000..1fd07d5c
+--- /dev/null
++++ b/cmake/AdaptagramsConfig.cmake.in
+@@ -0,0 +1,78 @@
++@PACKAGE_INIT@
++
++# Adaptagrams CMake package configuration.
++
++set(Adaptagrams_DEFAULT_TO_STATIC "@ADAPTAGRAMS_DEFAULT_TO_STATIC@")
++set(Adaptagrams_AVAILABLE_COMPONENTS "@ADAPTAGRAMS_BUILT_COMPONENTS@")
++
++include("${CMAKE_CURRENT_LIST_DIR}/AdaptagramsTargets.cmake")
++
++# Fallback autodetect if list empty
++if(NOT Adaptagrams_AVAILABLE_COMPONENTS)
++    set(_auto "")
++    foreach(_cand avoid vpsc cola dialect topology project)
++        if(TARGET adaptagrams::${_cand})
++            list(APPEND _auto "${_cand}")
++        endif()
++    endforeach()
++    if(_auto)
++        list(REMOVE_DUPLICATES _auto)
++        set(Adaptagrams_AVAILABLE_COMPONENTS "${_auto}")
++    endif()
++endif()
++
++# Validate requested components
++if(DEFINED Adaptagrams_FIND_COMPONENTS)
++    foreach(_comp IN LISTS Adaptagrams_FIND_COMPONENTS)
++        list(FIND Adaptagrams_AVAILABLE_COMPONENTS "${_comp}" _idx)
++        if(_idx EQUAL -1 OR NOT TARGET adaptagrams::${_comp})
++            list(APPEND _missing_list "${_comp}")
++        endif()
++    endforeach()
++    if(_missing_list)
++        message(FATAL_ERROR
++            "Adaptagrams: requested COMPONENTS not available: ${_missing_list}\n"
++            "Available components: ${Adaptagrams_AVAILABLE_COMPONENTS}")
++    endif()
++endif()
++
++# Variant helper flags
++foreach(_comp IN LISTS Adaptagrams_AVAILABLE_COMPONENTS)
++    set(Adaptagrams_COMPONENT_${_comp}_HAS_STATIC 0)
++    set(Adaptagrams_COMPONENT_${_comp}_HAS_SHARED 0)
++    if(TARGET adaptagrams::${_comp}_static)
++        set(Adaptagrams_COMPONENT_${_comp}_HAS_STATIC 1)
++    endif()
++    if(TARGET adaptagrams::${_comp}_shared)
++        set(Adaptagrams_COMPONENT_${_comp}_HAS_SHARED 1)
++    endif()
++endforeach()
++
++set(Adaptagrams_FOUND TRUE)
++
++if(NOT DEFINED Adaptagrams_SUPPRESS_SUMMARY)
++    message(STATUS "Found Adaptagrams @PACKAGE_VERSION@ (components: ${Adaptagrams_AVAILABLE_COMPONENTS}; default_to_static=${Adaptagrams_DEFAULT_TO_STATIC})")
++endif()
++
++function(adaptagrams_require_variants comp)
++    set(_need_static FALSE)
++    set(_need_shared FALSE)
++    foreach(arg IN LISTS ARGN)
++        if(arg STREQUAL "STATIC")
++			  set(_need_static TRUE)
++		  endif()
++        if(arg STREQUAL "SHARED")
++			  set(_need_shared TRUE)
++		  endif()
++    endforeach()
++    list(FIND Adaptagrams_AVAILABLE_COMPONENTS "${comp}" _idx)
++    if(_idx EQUAL -1)
++        message(FATAL_ERROR "Adaptagrams component '${comp}' not built. Available: ${Adaptagrams_AVAILABLE_COMPONENTS}")
++    endif()
++    if(_need_static AND NOT TARGET adaptagrams::${comp}_static)
++        message(FATAL_ERROR "Adaptagrams component '${comp}' static variant not built.")
++    endif()
++    if(_need_shared AND NOT TARGET adaptagrams::${comp}_shared)
++        message(FATAL_ERROR "Adaptagrams component '${comp}' shared variant not built.")
++    endif()
++endfunction()
+diff --git a/cmake/AdaptagramsLibrary.cmake b/cmake/AdaptagramsLibrary.cmake
+new file mode 100644
+index 00000000..40691e46
+--- /dev/null
++++ b/cmake/AdaptagramsLibrary.cmake
+@@ -0,0 +1,172 @@
++function(adaptagrams_add_library)
++    set(options OPTIONAL_CAIROMM)
++    set(oneValueArgs NAME EXPORT_SUBDIR)
++    set(multiValueArgs SOURCES HEADERS PUBLIC_INCLUDE_DIRS PUBLIC_DEFINITIONS PRIVATE_DEFINITIONS PUBLIC_COMPILE_OPTIONS PUBLIC_LINK_OPTIONS PUBLIC_LINK_LIBS)
++    cmake_parse_arguments(ALIB "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
++
++    if(NOT ALIB_NAME)
++        message(FATAL_ERROR "adaptagrams_add_library: NAME is required")
++    endif()
++    if(NOT ALIB_SOURCES)
++        message(FATAL_ERROR "adaptagrams_add_library(${ALIB_NAME}): SOURCES list is empty")
++    endif()
++    if(NOT ALIB_HEADERS)
++        message(FATAL_ERROR "adaptagrams_add_library(${ALIB_NAME}): HEADERS list is empty")
++    endif()
++    if(NOT ALIB_EXPORT_SUBDIR)
++        message(FATAL_ERROR "adaptagrams_add_library(${ALIB_NAME}): EXPORT_SUBDIR is required")
++    endif()
++
++    # EARLY: create chooser so dependent targets can link to adaptagrams::<name> immediately
++    # Use real chooser name <name>, then ALIAS adaptagrams::<name> for canonical external usage.
++    if(NOT TARGET ${ALIB_NAME})
++        add_library(${ALIB_NAME} INTERFACE)
++        add_library(adaptagrams::${ALIB_NAME} ALIAS ${ALIB_NAME})
++        # Install chooser now (variants will also install later)
++        install(TARGETS ${ALIB_NAME} EXPORT AdaptagramsTargets)
++    endif()
++
++    # Object library
++    set(_obj "${ALIB_NAME}_obj")
++    add_library(${_obj} OBJECT ${ALIB_SOURCES})
++    set_target_properties(${_obj} PROPERTIES POSITION_INDEPENDENT_CODE ON)
++
++    if(TGT_COMPILE_FLAGS)
++        target_compile_options(${_obj} PRIVATE ${TGT_COMPILE_FLAGS})
++    endif()
++    if(ALIB_PUBLIC_COMPILE_OPTIONS)
++        target_compile_options(${_obj} PRIVATE ${ALIB_PUBLIC_COMPILE_OPTIONS})
++    endif()
++    if(ALIB_PUBLIC_DEFINITIONS)
++        target_compile_definitions(${_obj} PRIVATE ${ALIB_PUBLIC_DEFINITIONS})
++    endif()
++    if(ALIB_PRIVATE_DEFINITIONS)
++        target_compile_definitions(${_obj} PRIVATE ${ALIB_PRIVATE_DEFINITIONS})
++    endif()
++    if(ALIB_PUBLIC_INCLUDE_DIRS)
++        target_include_directories(${_obj} PRIVATE ${ALIB_PUBLIC_INCLUDE_DIRS})
++    endif()
++    if(ALIB_OPTIONAL_CAIROMM AND DEFINED HAVE_CAIROMM AND HAVE_CAIROMM)
++        target_include_directories(${_obj} PRIVATE ${CAIROMM_INCLUDE_DIRS})
++    endif()
++
++    set(_variants "")
++    foreach(_kind STATIC SHARED)
++        if((${_kind} STREQUAL "STATIC" AND BUILD_STATIC_LIBS) OR
++           (${_kind} STREQUAL "SHARED" AND BUILD_SHARED_LIBS))
++            string(TOLOWER "${_kind}" _kind_lc)
++            set(_variant "${ALIB_NAME}_${_kind_lc}")
++            add_library(${_variant} ${_kind} $<TARGET_OBJECTS:${_obj}>)
++            set_target_properties(${_variant} PROPERTIES
++                OUTPUT_NAME ${ALIB_NAME}
++                POSITION_INDEPENDENT_CODE ON
++            )
++
++            if(ALIB_PUBLIC_INCLUDE_DIRS)
++                foreach(_inc IN LISTS ALIB_PUBLIC_INCLUDE_DIRS)
++                    target_include_directories(${_variant} PUBLIC
++                        $<BUILD_INTERFACE:${_inc}>
++                    )
++                endforeach()
++            endif()
++            target_include_directories(${_variant} PUBLIC
++                $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++            )
++
++            if(ALIB_PUBLIC_DEFINITIONS)
++                target_compile_definitions(${_variant} PUBLIC ${ALIB_PUBLIC_DEFINITIONS})
++            endif()
++            if(ALIB_PRIVATE_DEFINITIONS)
++                target_compile_definitions(${_variant} PRIVATE ${ALIB_PRIVATE_DEFINITIONS})
++            endif()
++            if(ALIB_PUBLIC_COMPILE_OPTIONS)
++                target_compile_options(${_variant} PUBLIC ${ALIB_PUBLIC_COMPILE_OPTIONS})
++            endif()
++            if(ALIB_PUBLIC_LINK_OPTIONS)
++                target_link_options(${_variant} PUBLIC ${ALIB_PUBLIC_LINK_OPTIONS})
++            endif()
++            if(ALIB_PUBLIC_LINK_LIBS)
++                # Link dependencies to variant; chooser gets them later
++                target_link_libraries(${_variant} PUBLIC ${ALIB_PUBLIC_LINK_LIBS})
++            endif()
++
++            if(ALIB_OPTIONAL_CAIROMM AND DEFINED HAVE_CAIROMM AND HAVE_CAIROMM)
++                foreach(_cinc IN LISTS CAIROMM_INCLUDE_DIRS)
++                    target_include_directories(${_variant} PUBLIC
++                        $<BUILD_INTERFACE:${_cinc}>
++                    )
++                endforeach()
++                if(CAIROMM_LIBRARY_DIRS)
++                    target_link_directories(${_variant} PUBLIC ${CAIROMM_LIBRARY_DIRS})
++                endif()
++                if(CAIROMM_LIBRARIES)
++                    target_link_libraries(${_variant} PUBLIC ${CAIROMM_LIBRARIES})
++                endif()
++            endif()
++
++            target_sources(${_variant} PUBLIC
++                FILE_SET ${ALIB_NAME}_headers
++                BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
++                TYPE HEADERS
++                FILES ${ALIB_HEADERS}
++            )
++
++            install(
++                TARGETS ${_variant}
++                EXPORT AdaptagramsTargets
++                FILE_SET ${ALIB_NAME}_headers DESTINATION include/${ALIB_EXPORT_SUBDIR}
++            )
++
++            list(APPEND _variants ${_variant})
++        endif()
++    endforeach()
++
++    list(LENGTH _variants _count)
++    if(_count EQUAL 0)
++        message(FATAL_ERROR "adaptagrams_add_library(${ALIB_NAME}): No variants built.")
++    endif()
++
++    # Update chooser with appropriate variant
++    if(TARGET ${ALIB_NAME}_shared AND NOT ADAPTAGRAMS_DEFAULT_TO_STATIC)
++        target_link_libraries(${ALIB_NAME} INTERFACE ${ALIB_NAME}_shared)
++    else()
++        target_link_libraries(${ALIB_NAME} INTERFACE ${ALIB_NAME}_static)
++    endif()
++
++    # Propagate PUBLIC_LINK_LIBS also to chooser (if specified)
++    if(ALIB_PUBLIC_LINK_LIBS)
++        target_link_libraries(${ALIB_NAME} INTERFACE ${ALIB_PUBLIC_LINK_LIBS})
++    endif()
++    if(ALIB_PUBLIC_INCLUDE_DIRS)
++        foreach(_inc IN LISTS ALIB_PUBLIC_INCLUDE_DIRS)
++            target_include_directories(${ALIB_NAME} INTERFACE
++                $<BUILD_INTERFACE:${_inc}>
++            )
++        endforeach()
++        target_include_directories(${ALIB_NAME} INTERFACE
++            $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++        )
++    else()
++        target_include_directories(${ALIB_NAME} INTERFACE
++            $<INSTALL_INTERFACE:include/${ALIB_EXPORT_SUBDIR}>
++        )
++    endif()
++    if(ALIB_PUBLIC_DEFINITIONS)
++        target_compile_definitions(${ALIB_NAME} INTERFACE ${ALIB_PUBLIC_DEFINITIONS})
++    endif()
++    if(ALIB_PUBLIC_COMPILE_OPTIONS)
++        target_compile_options(${ALIB_NAME} INTERFACE ${ALIB_PUBLIC_COMPILE_OPTIONS})
++    endif()
++    if(ALIB_PUBLIC_LINK_OPTIONS)
++        target_link_options(${ALIB_NAME} INTERFACE ${ALIB_PUBLIC_LINK_OPTIONS})
++    endif()
++
++    # Track components globally
++    get_property(_built GLOBAL PROPERTY ADAPTAGRAMS_BUILT_COMPONENTS)
++    if(NOT _built)
++        set(_built "")
++    endif()
++    list(APPEND _built "${ALIB_NAME}")
++    list(REMOVE_DUPLICATES _built)
++    set_property(GLOBAL PROPERTY ADAPTAGRAMS_BUILT_COMPONENTS "${_built}")
++endfunction()
+\ No newline at end of file
+diff --git a/cola/CMakeLists.txt b/cola/CMakeLists.txt
+new file mode 100644
+index 00000000..8a41a351
+--- /dev/null
++++ b/cola/CMakeLists.txt
+@@ -0,0 +1,18 @@
++
++set(COMMON_COMPILE_DEFINITIONS
++    # $<$<PLATFORM_ID:Windows>:_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS>
++    $<$<PLATFORM_ID:Windows>:_CRT_SECURE_NO_WARNINGS>
++    # $<$<PLATFORM_ID:Windows>:LIBAVOID_NO_DLL>
++    # $<$<PLATFORM_ID:Windows>:_WIN32_WINNT=0x0501>
++    $<$<PLATFORM_ID:Windows>:_USE_MATH_DEFINES>
++
++    $<$<PLATFORM_ID:Windows>:NOMINMAX>
++    # LIBAVOID_EXPORTS and _USRDLL are PRIVATE to libavoid only - see cola/libavoid/CMakeLists.txt
++)
++
++add_subdirectory(libvpsc)
++add_subdirectory(libavoid)
++add_subdirectory(libcola)
++add_subdirectory(libproject)
++add_subdirectory(libtopology)
++add_subdirectory(libdialect)
+diff --git a/cola/libavoid/CMakeLists.txt b/cola/libavoid/CMakeLists.txt
+new file mode 100644
+index 00000000..50cbadee
+--- /dev/null
++++ b/cola/libavoid/CMakeLists.txt
+@@ -0,0 +1,74 @@
++set(LIB_SOURCES
++    actioninfo.cpp
++    connectionpin.cpp
++    connector.cpp
++    connend.cpp
++    geometry.cpp
++    geomtypes.cpp
++    graph.cpp
++    hyperedge.cpp
++    hyperedgeimprover.cpp
++    hyperedgetree.cpp
++    junction.cpp
++    makepath.cpp
++    mtst.cpp
++    obstacle.cpp
++    orthogonal.cpp
++    router.cpp
++    scanline.cpp
++    shape.cpp
++    timer.cpp
++    vertices.cpp
++    viscluster.cpp
++    visibility.cpp
++    vpsc.cpp
++)
++
++set(LIB_HEADERS
++    actioninfo.h
++    assertions.h
++    connectionpin.h
++    connector.h
++    connend.h
++    debug.h
++    debughandler.h
++    dllexport.h
++    geometry.h
++    geomtypes.h
++    graph.h
++    hyperedge.h
++    hyperedgeimprover.h
++    hyperedgetree.h
++    junction.h
++    libavoid.h
++    makepath.h
++    mtst.h
++    obstacle.h
++    orthogonal.h
++    router.h
++    scanline.h
++    shape.h
++    timer.h
++    vertices.h
++    viscluster.h
++    visibility.h
++    vpsc.h
++)
++
++adaptagrams_add_library(
++    NAME avoid
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libavoid
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PRIVATE_DEFINITIONS
++        $<$<PLATFORM_ID:Windows>:LIBAVOID_EXPORTS>
++        $<$<PLATFORM_ID:Windows>:_USRDLL>
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++    PUBLIC_LINK_LIBS adaptagrams::vpsc
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()
+diff --git a/cola/libcola/CMakeLists.txt b/cola/libcola/CMakeLists.txt
+new file mode 100644
+index 00000000..ddcf5512
+--- /dev/null
++++ b/cola/libcola/CMakeLists.txt
+@@ -0,0 +1,56 @@
++set(LIB_SOURCES
++    box.cpp
++    cc_clustercontainmentconstraints.cpp
++    cc_nonoverlapconstraints.cpp
++    cluster.cpp
++    cola.cpp
++    colafd.cpp
++    compound_constraints.cpp
++    conjugate_gradient.cpp
++    connected_components.cpp
++    convex_hull.cpp
++    gradient_projection.cpp
++    output_svg.cpp
++    pseudorandom.cpp
++    shapepair.cpp
++    straightener.cpp
++)
++
++set(LIB_HEADERS
++    box.h
++    cc_clustercontainmentconstraints.h
++    cc_nonoverlapconstraints.h
++    cluster.h
++    cola_log.h
++    cola.h
++    commondefs.h
++    compound_constraints.h
++    conjugate_gradient.h
++    connected_components.h
++    convex_hull.h
++    exceptions.h
++    gradient_projection.h
++    output_svg.h
++    pseudorandom.h
++    shapepair.h
++    shortest_paths.h
++    sparse_matrix.h
++    straightener.h
++    unused.h
++)
++
++adaptagrams_add_library(
++    NAME cola
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libcola
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++    PUBLIC_LINK_LIBS adaptagrams::vpsc
++    OPTIONAL_CAIROMM
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()
+diff --git a/cola/libcola/config.h.cmake.in b/cola/libcola/config.h.cmake.in
+new file mode 100644
+index 00000000..8f09ca35
+--- /dev/null
++++ b/cola/libcola/config.h.cmake.in
+@@ -0,0 +1,70 @@
++/* libcola/config.h.  Generated from config.h.cmake.in by cmake.  */
++
++/* Enable CairoMM code */
++/* #undef HAVE_CAIROMM */
++
++/* Define to 1 if you have the <dlfcn.h> header file. */
++#cmakedefine01 HAVE_DLFCN_H
++
++/* Define to 1 if you have the <inttypes.h> header file. */
++#cmakedefine01 HAVE_INTTYPES_H
++
++/* Define to 1 if you have the <stdint.h> header file. */
++#cmakedefine01 HAVE_STDINT_H
++
++/* Define to 1 if you have the <stdio.h> header file. */
++#cmakedefine01 HAVE_STDIO_H
++
++/* Define to 1 if you have the <stdlib.h> header file. */
++#cmakedefine01 HAVE_STDLIB_H
++
++/* Define to 1 if you have the <strings.h> header file. */
++#cmakedefine01 HAVE_STRINGS_H
++
++/* Define to 1 if you have the <string.h> header file. */
++#cmakedefine01 HAVE_STRING_H
++
++/* Define to 1 if you have the <sys/stat.h> header file. */
++#cmakedefine01 HAVE_SYS_STAT_H
++
++/* Define to 1 if you have the <sys/types.h> header file. */
++#cmakedefine01 HAVE_SYS_TYPES_H
++
++/* Define to 1 if you have the <unistd.h> header file. */
++#cmakedefine01 HAVE_UNISTD_H
++
++/* Define to the sub-directory where libtool stores uninstalled libraries. */
++#define LT_OBJDIR ".libs/"
++
++/* Name of package */
++#define PACKAGE "libcola"
++
++/* Define to the address where bug reports for this package should be sent. */
++#define PACKAGE_BUGREPORT ""
++
++/* Define to the full name of this package. */
++#define PACKAGE_NAME "libcola"
++
++/* Define to the full name and version of this package. */
++#define PACKAGE_STRING "libcola 0.1"
++
++/* Define to the one symbol short name of this package. */
++#define PACKAGE_TARNAME "libcola"
++
++/* Define to the home page for this package. */
++#define PACKAGE_URL ""
++
++/* Define to the version of this package. */
++#define PACKAGE_VERSION "0.1"
++
++/* Define to 1 if all of the C90 standard headers exist (not just the ones
++   required in a freestanding environment). This macro is provided for
++   backward compatibility; new code need not use it. */
++#define STDC_HEADERS 1
++
++/* Version number of package */
++#define VERSION "0.1"
++
++ 
++  
++
+diff --git a/cola/libdialect/CMakeLists.txt b/cola/libdialect/CMakeLists.txt
+new file mode 100644
+index 00000000..44577f37
+--- /dev/null
++++ b/cola/libdialect/CMakeLists.txt
+@@ -0,0 +1,66 @@
++set(LIB_SOURCES
++    aca.cpp
++    bendseqlookup.cpp
++    chains.cpp
++    constraints.cpp
++    edges.cpp
++    expansion.cpp
++    faces.cpp
++    graphs.cpp
++    hola.cpp
++    io.cpp
++    logging.cpp
++    nearalign.cpp
++    nexes.cpp
++    nodeconfig.cpp
++    nodes.cpp
++    ortho.cpp
++    peeling.cpp
++    planarise.cpp
++    qalookup.cpp
++    quadaction.cpp
++    routing.cpp
++    sides.cpp
++    treeplacement.cpp
++    trees.cpp
++)
++
++set(LIB_HEADERS
++    aca.h
++    chains.h
++    commontypes.h
++    constraints.h
++    expansion.h
++    faces.h
++    graphs.h
++    hola.h
++    io.h
++    libdialect.h
++    logging.h
++    nearalign.h
++    nodeconfig.h
++    opts.h
++    ortho.h
++    peeling.h
++    planarise.h
++    quadaction.h
++    routing.h
++    treeplacement.h
++    trees.h
++    util.h
++)
++
++adaptagrams_add_library(
++    NAME dialect
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libdialect
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++    PUBLIC_LINK_LIBS adaptagrams::avoid adaptagrams::cola adaptagrams::vpsc
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()
+diff --git a/cola/libproject/CMakeLists.txt b/cola/libproject/CMakeLists.txt
+new file mode 100644
+index 00000000..315584f4
+--- /dev/null
++++ b/cola/libproject/CMakeLists.txt
+@@ -0,0 +1,26 @@
++set(LIB_SOURCES
++    project.cpp
++    util.cpp
++)
++
++set(LIB_HEADERS
++    project_log.h
++    project.h
++    util.h
++    variable.h
++)
++
++adaptagrams_add_library(
++    NAME project
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libproject
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++    PUBLIC_LINK_LIBS adaptagrams::cola adaptagrams::vpsc
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()
+diff --git a/cola/libtopology/CMakeLists.txt b/cola/libtopology/CMakeLists.txt
+new file mode 100644
+index 00000000..f131be81
+--- /dev/null
++++ b/cola/libtopology/CMakeLists.txt
+@@ -0,0 +1,34 @@
++set(LIB_SOURCES
++    cola_topology_addon.cpp
++    compute_forces.cpp
++    orthogonal_topology.cpp
++    resize.cpp
++    topology_constraints_constructor.cpp
++    topology_constraints.cpp
++    topology_graph.cpp
++)
++
++set(LIB_HEADERS
++    cola_topology_addon.h
++    orthogonal_topology.h
++    topology_constraints.h
++    topology_graph.h
++    topology_log.h
++    util.h
++)
++
++adaptagrams_add_library(
++    NAME topology
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libtopology
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++    PUBLIC_LINK_LIBS adaptagrams::avoid adaptagrams::cola adaptagrams::vpsc
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()
++
+diff --git a/cola/libvpsc/CMakeLists.txt b/cola/libvpsc/CMakeLists.txt
+new file mode 100644
+index 00000000..bd9e23a1
+--- /dev/null
++++ b/cola/libvpsc/CMakeLists.txt
+@@ -0,0 +1,37 @@
++set(LIB_SOURCES
++    block.cpp
++    blocks.cpp
++    cbuffer.cpp
++    constraint.cpp
++    rectangle.cpp
++    solve_VPSC.cpp
++    variable.cpp
++)
++
++set(LIB_HEADERS
++    assertions.h
++    block.h
++    blocks.h
++    cbuffer.h
++    constraint.h
++    exceptions.h
++    linesegment.h
++    pairing_heap.h
++    rectangle.h
++    solve_VPSC.h
++    variable.h
++)
++
++adaptagrams_add_library(
++    NAME vpsc
++    SOURCES ${LIB_SOURCES}
++    HEADERS ${LIB_HEADERS}
++    EXPORT_SUBDIR libvpsc
++    PUBLIC_INCLUDE_DIRS ${CMAKE_SOURCE_DIR}/cola ${CMAKE_CURRENT_SOURCE_DIR}
++    PUBLIC_DEFINITIONS ${COMMON_COMPILE_DEFINITIONS}
++    PUBLIC_LINK_OPTIONS ${COMMON_LINK_OPTIONS}
++)
++
++if(BUILD_TESTS)
++    add_subdirectory(tests)
++endif()

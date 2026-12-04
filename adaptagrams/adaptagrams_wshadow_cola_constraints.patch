@@ -1,0 +1,307 @@
+diff --git a/cola/libcola/colafd.cpp b/cola/libcola/colafd.cpp
+index 437b8475..84505720 100644
+--- a/cola/libcola/colafd.cpp
++++ b/cola/libcola/colafd.cpp
+@@ -97,13 +97,13 @@ void dumpSquareMatrix(unsigned n, T** L) {
+ ConstrainedFDLayout::ConstrainedFDLayout(const vpsc::Rectangles& rs,
+         const std::vector< Edge >& es, const double idealLength,
+         const EdgeLengths& eLengths,
+-        TestConvergence *doneTest, PreIteration* preIteration)
++        TestConvergence *doneTest, PreIteration* preIteration_)
+     : n(rs.size()),
+       X(valarray<double>(n)),
+       Y(valarray<double>(n)),
+       done(doneTest),
+       using_default_done(false),
+-      preIteration(preIteration),
++      preIteration(preIteration_),
+       topologyAddon(new TopologyAddonInterface()),
+       rungekutta(true),
+       desiredPositions(nullptr),
+@@ -137,9 +137,9 @@ ConstrainedFDLayout::ConstrainedFDLayout(const vpsc::Rectangles& rs,
+     }
+     D=new double*[n];
+     G=new unsigned short*[n];
+-    for(unsigned i=0;i<n;i++) {
+-        D[i]=new double[n];
+-        G[i]=new unsigned short[n];
++    for(unsigned j=0;j<n;j++) {
++        D[j]=new double[n];
++        G[j]=new unsigned short[n];
+     }
+ 
+     computePathLengths(es,m_edge_lengths);
+@@ -187,9 +187,9 @@ void dijkstra(const unsigned s, const unsigned n, double* d,
+     shortest_paths::dijkstra(s,n,d,es,eLengths);
+ }
+ 
+-void ConstrainedFDLayout::setConstraints(const cola::CompoundConstraints& ccs)
++void ConstrainedFDLayout::setConstraints(const cola::CompoundConstraints& ccs_)
+ {
+-    this->ccs = ccs;
++    this->ccs = ccs_;
+ }
+ 
+ void ConstrainedFDLayout::setAvoidNodeOverlaps(bool avoidOverlaps,
+@@ -204,9 +204,9 @@ void ConstrainedFDLayout::setUseNeighbourStress(bool useNeighbourStress)
+     m_useNeighbourStress = useNeighbourStress;
+ }
+ 
+-void ConstrainedFDLayout::setDesiredPositions(DesiredPositions *desiredPositions)
++void ConstrainedFDLayout::setDesiredPositions(DesiredPositions *desiredPositions_)
+ {
+-    this->desiredPositions = desiredPositions;
++    this->desiredPositions = desiredPositions_;
+ }
+ 
+ 
+@@ -429,7 +429,7 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
+ 
+     if ( (noc == nullptr) && (dynamic_cast<RootCluster *> (cluster) == nullptr) )
+     {
+-        double freeWeight = 0.00000000001;
++        double clusterFreeWeight = 0.00000000001;
+         // Then create left and right variables for the boundary of this
+         // cluster.
+         vpsc::Variable *variable = nullptr;
+@@ -437,19 +437,19 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
+         COLA_ASSERT(vars[XDIM].size() == vars[YDIM].size());
+         // Left:
+         variable = new vpsc::Variable(vars[XDIM].size(),
+-                cluster->bounds.getMinX(), freeWeight);
++                cluster->bounds.getMinX(), clusterFreeWeight);
+         vars[XDIM].push_back(variable);
+         // Right:
+         variable = new vpsc::Variable(vars[XDIM].size(),
+-                cluster->bounds.getMaxX(), freeWeight);
++                cluster->bounds.getMaxX(), clusterFreeWeight);
+         vars[XDIM].push_back(variable);
+         // Bottom::
+         variable = new vpsc::Variable(vars[YDIM].size(),
+-                cluster->bounds.getMinY(), freeWeight);
++                cluster->bounds.getMinY(), clusterFreeWeight);
+         vars[YDIM].push_back(variable);
+         // Top:
+         variable = new vpsc::Variable(vars[YDIM].size(),
+-                cluster->bounds.getMaxY(), freeWeight);
++                cluster->bounds.getMaxY(), clusterFreeWeight);
+         vars[YDIM].push_back(variable);
+ 
+         RectangularCluster *rc = dynamic_cast<RectangularCluster *> (cluster);
+@@ -500,9 +500,9 @@ void ConstrainedFDLayout::recGenerateClusterVariablesAndConstraints(
+         for (std::set<Cluster*>::iterator curr = expandedClusterSet.begin();
+                 curr != expandedClusterSet.end(); ++curr)
+         {
+-            Cluster *cluster = *curr;
++            Cluster *currCluster = *curr;
+             RectangularCluster *rectCluster =
+-                    dynamic_cast<RectangularCluster *> (cluster);
++                    dynamic_cast<RectangularCluster *> (currCluster);
+             if (rectCluster && rectCluster->clusterIsFromFixedRectangle())
+             {
+                 // Treat it like a shape for non-overlap.
+@@ -1197,7 +1197,7 @@ double ConstrainedFDLayout::applyDescentVector(
+ 
+ 
+ // Computes X and Y offsets for nodes that are at the same position.
+-std::vector<double> ConstrainedFDLayout::offsetDir(double minD)
++std::vector<double> ConstrainedFDLayout::offsetDir(double minDist)
+ {
+     std::vector<double> u(2);
+     double l = 0;
+@@ -1210,7 +1210,7 @@ std::vector<double> ConstrainedFDLayout::offsetDir(double minD)
+ 
+     for (size_t i = 0; i < 2; ++i)
+     {
+-        u[i] *= (minD / l);
++        u[i] *= (minDist / l);
+     }
+ 
+     return u;
+@@ -1515,15 +1515,15 @@ void ConstrainedFDLayout::outputInstanceToSVG(std::string instanceName)
+             "inkscape:label=\"Rects\">\n");
+     for (size_t i = 0; i < boundingBoxes.size(); ++i)
+     {
+-        double minX = boundingBoxes[i]->getMinX();
+-        double maxX = boundingBoxes[i]->getMaxX();
+-        double minY = boundingBoxes[i]->getMinY();
+-        double maxY = boundingBoxes[i]->getMaxY();
++        double rectMinX = boundingBoxes[i]->getMinX();
++        double rectMaxX = boundingBoxes[i]->getMaxX();
++        double rectMinY = boundingBoxes[i]->getMinY();
++        double rectMaxY = boundingBoxes[i]->getMaxY();
+ 
+         fprintf(fp, "<rect id=\"rect-%u\" x=\"%g\" y=\"%g\" width=\"%g\" "
+                 "height=\"%g\" style=\"stroke-width: 1px; stroke: black; "
+                 "fill: blue; fill-opacity: 0.3;\" />\n",
+-                (unsigned) i, minX, minY, maxX - minX, maxY - minY);
++                (unsigned) i, rectMinX, rectMinY, rectMaxX - rectMinX, rectMaxY - rectMinY);
+     }
+     fprintf(fp, "</g>\n");
+ 
+diff --git a/cola/libcola/compound_constraints.cpp b/cola/libcola/compound_constraints.cpp
+index af9fa3ef..4f239bed 100644
+--- a/cola/libcola/compound_constraints.cpp
++++ b/cola/libcola/compound_constraints.cpp
+@@ -441,10 +441,10 @@ class VarIndexPair : public SubConstraintInfo
+ 
+ 
+ SeparationConstraint::SeparationConstraint(const vpsc::Dim dim, 
+-        unsigned l, unsigned r, double g, bool equality)
++        unsigned l, unsigned r, double g, bool equality_)
+     : CompoundConstraint(dim),
+       gap(g), 
+-      equality(equality),
++      equality(equality_),
+       vpscConstraint(nullptr)
+ {
+     _subConstraintInfo.push_back(new VarIndexPair(l, r));
+@@ -453,10 +453,10 @@ SeparationConstraint::SeparationConstraint(const vpsc::Dim dim,
+ 
+ SeparationConstraint::SeparationConstraint(const vpsc::Dim dim, 
+         AlignmentConstraint *l, AlignmentConstraint *r, double g, 
+-        bool equality) 
++        bool equality_) 
+     : CompoundConstraint(dim),
+       gap(g),
+-      equality(equality)
++      equality(equality_)
+ {
+     COLA_ASSERT(l);
+     COLA_ASSERT(r);
+@@ -585,12 +585,12 @@ unsigned SeparationConstraint::right(void) const
+ }
+ 
+ 
+-void SeparationConstraint::setSeparation(double gap) 
++void SeparationConstraint::setSeparation(double gap_) 
+ {
+-    this->gap = gap;
++    this->gap = gap_;
+     if (vpscConstraint != nullptr) 
+     {
+-        vpscConstraint->gap = gap;
++        vpscConstraint->gap = gap_;
+     }
+ }
+ 
+@@ -748,11 +748,11 @@ class AlignmentPair : public SubConstraintInfo
+ 
+ 
+ MultiSeparationConstraint::MultiSeparationConstraint(const vpsc::Dim dim, 
+-        double minSep, bool equality)
++        double minSep, bool equality_)
+     : CompoundConstraint(dim),
+       indicator(nullptr),
+       sep(minSep), 
+-      equality(equality)
++      equality(equality_)
+ { 
+ }
+ 
+@@ -846,9 +846,9 @@ MultiSeparationConstraint::getCurrSubConstraintAlternatives(
+ }
+ 
+ 
+-void MultiSeparationConstraint::setSeparation(double sep) 
++void MultiSeparationConstraint::setSeparation(double sep_) 
+ { 
+-    this->sep = sep;
++    this->sep = sep_;
+ }
+ 
+ 
+@@ -909,9 +909,9 @@ void DistributionConstraint::generateVariables(const vpsc::Dim dim,
+ }
+ 
+ 
+-void DistributionConstraint::setSeparation(double sep) 
++void DistributionConstraint::setSeparation(double sep_) 
+ {
+-    this->sep = sep;
++    this->sep = sep_;
+ }
+ 
+ 
+@@ -1039,11 +1039,11 @@ void DistributionConstraint::generateSeparationConstraints(
+ class RelativeOffset : public SubConstraintInfo
+ {
+     public:
+-        RelativeOffset(unsigned indL, unsigned indR, vpsc::Dim dim,
++        RelativeOffset(unsigned indL, unsigned indR, vpsc::Dim dim_,
+                 double offset)
+             : SubConstraintInfo(indL),
+               varIndex2(indR),
+-              dim(dim),
++              dim(dim_),
+               distOffset(offset)
+         {
+         }
+@@ -1416,9 +1416,9 @@ void PageBoundaryConstraints::generateSeparationConstraints(
+ 
+ struct GenerateVariables 
+ {
+-    GenerateVariables(const vpsc::Dim dim, vpsc::Variables& vars) 
+-        : dim(dim),
+-          vars(vars) 
++    GenerateVariables(const vpsc::Dim dim_, vpsc::Variables& vars_) 
++        : dim(dim_),
++          vars(vars_) 
+     {
+     }
+     void operator() (CompoundConstraint *c) 
+@@ -1433,12 +1433,12 @@ struct GenerateVariables
+ 
+ struct GenerateSeparationConstraints 
+ {
+-    GenerateSeparationConstraints(const vpsc::Dim dim, vpsc::Variables& vars, 
+-            vpsc::Constraints& cs, vpsc::Rectangles& bbs) 
+-        : dim(dim),
+-          vars(vars), 
+-          cs(cs),
+-          bbs(bbs)
++    GenerateSeparationConstraints(const vpsc::Dim dim_, vpsc::Variables& vars_, 
++            vpsc::Constraints& cs_, vpsc::Rectangles& bbs_) 
++        : dim(dim_),
++          vars(vars_), 
++          cs(cs_),
++          bbs(bbs_)
+     {
+     }
+     void operator() (CompoundConstraint *c) 
+diff --git a/cola/libcola/compound_constraints.h b/cola/libcola/compound_constraints.h
+index 4d241526..cd89d9ad 100644
+--- a/cola/libcola/compound_constraints.h
++++ b/cola/libcola/compound_constraints.h
+@@ -51,11 +51,11 @@ class RootCluster;
+ class SubConstraint
+ {
+     public:
+-        SubConstraint(vpsc::Dim dim, vpsc::Constraint constraint, 
+-                double cost = 0)
+-            : dim(dim),
+-              constraint(constraint),
+-              cost(cost)
++        SubConstraint(vpsc::Dim dim_, vpsc::Constraint constraint_, 
++                double cost_ = 0)
++            : dim(dim_),
++              constraint(constraint_),
++              cost(cost_)
+         {
+         }
+         bool operator<(const SubConstraint& rhs) const
+diff --git a/cola/libcola/convex_hull.cpp b/cola/libcola/convex_hull.cpp
+index 3ecbfead..ef4256ca 100644
+--- a/cola/libcola/convex_hull.cpp
++++ b/cola/libcola/convex_hull.cpp
+@@ -42,8 +42,8 @@ inline double crossProduct(
+ struct CounterClockwiseOrder {
+     CounterClockwiseOrder(
+             const unsigned p,
+-            std::valarray<double> const & X, std::valarray<double> const & Y)
+-        :px(X[p]), py(Y[p]), X(X), Y(Y) {};
++            std::valarray<double> const & X_, std::valarray<double> const & Y_)
++        :px(X_[p]), py(Y_[p]), X(X_), Y(Y_) {};
+     bool operator() (unsigned i, unsigned j) {
+         // o=crossProduct(px,py,X[i],Y[i],X[j],Y[j]);
+         double xi=X[i]-px;
