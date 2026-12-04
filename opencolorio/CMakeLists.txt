@@ -3,33 +3,36 @@ bext_enable(OPENCOLORIO)
 
 if (ENABLE_OPENCOLORIO)
 
+  set(OPENCOLORIO_ZLIB_MODULE "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake")
   set(OPENCOLORIO_PATCH_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_intelllvm.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_minizip_dependencies.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_bundle_expat.patch"
-    "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_filesystem_path.patch")
+    "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_filesystem_path.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/opencolorio_static_zlib.patch")
   git_submodule_init(OpenColorIO CMakeLists.txt
     PATCH_FILES ${OPENCOLORIO_PATCH_FILES}
+    INPUT_FILES "${OPENCOLORIO_ZLIB_MODULE}"
     PATCH_COMMAND_VAR OPENCOLORIO_PATCH_COMMAND)
 
   RegisterDeps(OPENCOLORIO)
-  if (TARGET ZLIB_BLD)
-    set(Z_PREFIX_STR "brl_")
-  endif (TARGET ZLIB_BLD)
 
   ExternalProject_Add(OPENCOLORIO_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/OpenColorIO"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     PATCH_COMMAND ${OPENCOLORIO_PATCH_COMMAND}
-    COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/share/cmake/modules/FindZLIB.cmake
+    COMMAND ${CMAKE_COMMAND} -E copy "${OPENCOLORIO_ZLIB_MODULE}" "<SOURCE_DIR>/share/cmake/modules/"
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     -DImath_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}
     -DCMAKE_PREFIX_PATH=${CMAKE_BUNDLE_INSTALL_PREFIX}
-    $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
-    $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
+    # Cached system paths take precedence over the bundled search roots.
+    $<$<BOOL:${EXPAT_TARGET}>:-Uexpat_DIR>
+    $<$<BOOL:${ZLIB_TARGET}>:-UZLIB_INCLUDE_DIR>
+    $<$<BOOL:${ZLIB_TARGET}>:-UZLIB_*LIBRARY*>
+    -DZ_PREFIX:BOOL=$<BOOL:${ZLIB_TARGET}>
     -DZLIB_ROOT=$<$<BOOL:${ZLIB_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
-    -Dzstd_ROOT=$<$<BOOL:${ZLIB_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
+    -Dzstd_ROOT=$<$<BOOL:${ZSTD_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -Dpystring_ROOT=$<$<BOOL:${PYSTRING_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -Dminizip-ng_ROOT=$<$<BOOL:${MINIZIP_NG_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -Dminizip-ng_DIR=$<$<BOOL:${MINIZIP_NG_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}/cmake/minizip-ng>
