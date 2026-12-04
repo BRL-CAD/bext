@@ -46,10 +46,10 @@ endif (NOT WIN32)
 # modules is necessary because its collision-avoiding zlib and libpng filenames
 # are intentionally different from upstream defaults.
 list(APPEND CONFIG_EXTRA_OPTS
+  -no-sql-sqlite
   -system-zlib
   -system-libpng
   -system-libjpeg
-  -system-sqlite
 )
 list(APPEND QT_CMAKE_OPTS
   "-DCMAKE_PREFIX_PATH=@CMAKE_BUNDLE_INSTALL_PREFIX@"
@@ -57,7 +57,6 @@ list(APPEND QT_CMAKE_OPTS
   "-DZLIB_ROOT=@CMAKE_BUNDLE_INSTALL_PREFIX@"
   "-DPNG_ROOT=@CMAKE_BUNDLE_INSTALL_PREFIX@"
   "-DJPEG_ROOT=@CMAKE_BUNDLE_INSTALL_PREFIX@"
-  "-DSQLite3_ROOT=@CMAKE_BUNDLE_INSTALL_PREFIX@"
 )
 if ("@ZLIB_TARGET@")
   list(APPEND QT_CMAKE_OPTS "-DBEXT_ZLIB_LIBRARY_NAME=z_brl")
