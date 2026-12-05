@@ -39,6 +39,7 @@ if (ENABLE_OIDN)
     CACHE STRING "Raw Git LFS content endpoint for the pinned OIDN weights")
 
   RegisterDeps(OIDN)
+  bext_tbb_find_args(TBB_FIND_ARGS)
 
   ExternalProject_Add(OIDN_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/oidn"
@@ -55,7 +56,7 @@ if (ENABLE_OIDN)
     # this matches OSPRay's own superbuild recipe (dep_oidn.cmake).
     -DCMAKE_BUILD_TYPE=Release
     -DCMAKE_PREFIX_PATH=${CMAKE_BUNDLE_INSTALL_PREFIX}
-    $<$<BOOL:${ONETBB_TARGET}>:-DTBB_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}>
+    ${TBB_FIND_ARGS}
     $<$<BOOL:${ISPC_TARGET}>:-DISPC_EXECUTABLE=${CMAKE_BUNDLE_INSTALL_PREFIX}/${BIN_DIR}/ispc${CMAKE_EXECUTABLE_SUFFIX}>
     -DOIDN_APPS=OFF
     -DOIDN_ZIP_MODE=ON

@@ -51,6 +51,17 @@ function(bext_dependency_target output name)
   set(${output} "${target}" PARENT_SCOPE)
 endfunction()
 
+# Cached package locations take precedence over TBB_ROOT, so bundled
+# consumers must discard a previous system lookup.
+function(bext_tbb_find_args output)
+  set(tbb_args "")
+  if (TARGET ONETBB_BLD)
+    list(APPEND tbb_args -UTBB_DIR
+      "-DTBB_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}")
+  endif ()
+  set(${output} "${tbb_args}" PARENT_SCOPE)
+endfunction()
+
 macro(TargetVars roots)
   foreach(root ${${roots}})
     if (NOT ${root}_ADDED)

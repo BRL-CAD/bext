@@ -13,6 +13,7 @@ if (ENABLE_EMBREE)
     PATCH_COMMAND_VAR EMBREE_PATCH_COMMAND)
 
   RegisterDeps(EMBREE)
+  bext_tbb_find_args(TBB_FIND_ARGS)
   if (MSVC)
     # Embree deliberately installs the redistributable MSVC runtime.  Other
     # projects may record the same files in their native install manifests;
@@ -33,7 +34,7 @@ if (ENABLE_EMBREE)
     ${BUILD_TYPE_SPECIFIER}
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
-    $<$<BOOL:${ONETBB_TARGET}>:-DTBB_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}>
+    ${TBB_FIND_ARGS}
     $<$<AND:$<BOOL:${USE_OSPRAY}>,$<BOOL:${ISPC_TARGET}>>:-DEMBREE_ISPC_EXECUTABLE=${CMAKE_BUNDLE_INSTALL_PREFIX}/${BIN_DIR}/ispc${CMAKE_EXECUTABLE_SUFFIX}>
     -DZLIB_ROOT=$<$<BOOL:${ZLIB_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -DEMBREE_TUTORIALS=OFF

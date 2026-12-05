@@ -12,7 +12,7 @@ if (ENABLE_OPENIMAGEIO)
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_default_look_config.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_test_python_interpreter.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_anisotropic_sample_transitions.patch"
-    "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_intel_windows_fp.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_windows_compiler_flags.patch"
     )
   if (MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
     list(APPEND OPENIMAGEIO_PATCH_FILES
@@ -36,6 +36,7 @@ if (ENABLE_OPENIMAGEIO)
     PATCH_COMMAND_VAR OPENIMAGEIO_PATCH_COMMAND)
 
   RegisterDeps(OPENIMAGEIO)
+  bext_tbb_find_args(TBB_FIND_ARGS)
   if (TARGET ZLIB_BLD)
     set(Z_PREFIX_STR "brl_")
   endif (TARGET ZLIB_BLD)
@@ -52,6 +53,7 @@ if (ENABLE_OPENIMAGEIO)
     ${BUILD_TYPE_SPECIFIER}
     -DImath_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}
     -DCMAKE_PREFIX_PATH=${CMAKE_BUNDLE_INSTALL_PREFIX}
+    ${TBB_FIND_ARGS}
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
     -DSTRUETYPE_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}

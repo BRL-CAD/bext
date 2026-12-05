@@ -3,7 +3,9 @@ bext_enable(EXPAT)
 
 if (ENABLE_EXPAT)
 
-  set(EXPAT_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/expat.patch")
+  set(EXPAT_PATCH_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/expat.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/expat_install_config.patch")
   git_submodule_init(libexpat expat/CMakeLists.txt
     PATCH_FILES ${EXPAT_PATCH_FILES}
     PATCH_COMMAND_VAR EXPAT_PATCH_COMMAND)

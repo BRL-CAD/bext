@@ -1,0 +1,39 @@
+--- a/src/cmake/compiler.cmake
++++ b/src/cmake/compiler.cmake
+@@ -191,7 +191,11 @@
+ 
+ if (INTELCLANG_VERSION_STRING VERSION_GREATER_EQUAL 2022.1.0)
+     # New versions of icx warn about changing certain floating point options
+-    add_compile_options ("-Wno-overriding-t-option")
++    if (MSVC)
++        add_compile_options ("-Wno-overriding-option")
++    else ()
++        add_compile_options ("-Wno-overriding-t-option")
++    endif ()
+ endif ()
+ 
+ if (MSVC)
+@@ -226,7 +230,11 @@
+     if (CMAKE_COMPILER_IS_INTELCLANG)
+         # Intel icx is fast-math by default, so if we don't want that, we need
+         # to explicitly disable it.
+-        add_compile_options ("-fno-fast-math")
++        if (MSVC)
++            add_compile_options ("/fp:precise")
++        else ()
++            add_compile_options ("-fno-fast-math")
++        endif ()
+     endif ()
+ endif ()
+ 
+@@ -632,7 +640,9 @@
+     # libraries, needed for address space randomization used by some kernels.
+     set (CMAKE_POSITION_INDEPENDENT_CODE ON)
+     # Features that should not detectably affect performance
+-    if (COMPILER_IS_GCC_OR_ANY_CLANG)
++    if (MSVC)
++        add_compile_options (/GS)
++    elseif (COMPILER_IS_GCC_OR_ANY_CLANG)
+         # Protect against stack overwrites. Is allegedly not a performance
+         # tradeoff.
+         add_compile_options (-fstack-protector-strong)

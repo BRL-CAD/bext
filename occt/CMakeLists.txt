@@ -5,7 +5,12 @@ if (ENABLE_OCCT)
   RegisterDeps(OCCT)
 
   # Keep DLLs in the bundle's runtime directory for MSVC Debug builds too.
-  bext_patch_command(OCCT_PATCH_COMMAND flat-unix-install.patch)
+  set(OCCT_PATCH_FILES flat-unix-install.patch)
+  if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    # Intel's Windows frontend crashes when exporting this nested constructor.
+    list(APPEND OCCT_PATCH_FILES intel-windows-iterator.patch)
+  endif ()
+  bext_patch_command(OCCT_PATCH_COMMAND ${OCCT_PATCH_FILES})
 
   set(occt_platform_args)
   if (APPLE)

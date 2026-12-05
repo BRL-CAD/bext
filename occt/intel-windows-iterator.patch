@@ -1,0 +1,40 @@
+--- a/src/FoundationClasses/TKernel/NCollection/NCollection_SparseArrayBase.hxx
++++ b/src/FoundationClasses/TKernel/NCollection/NCollection_SparseArrayBase.hxx
+@@ -165,7 +165,15 @@
+     // Methods for descendant
+ 
+     //! Empty constructor
+-    Standard_EXPORT Iterator(const NCollection_SparseArrayBase* theArray = nullptr);
++    Iterator(const NCollection_SparseArrayBase* theArray = nullptr)
++        : myArr((NCollection_SparseArrayBase*)theArray),
++          myHasMore(false),
++          myIBlock(0),
++          myInd(0),
++          myBlock(nullptr, 0, 0)
++    {
++      init(theArray);
++    }
+ 
+     //! Initialize by the specified array
+     Standard_EXPORT void init(const NCollection_SparseArrayBase* theArray);
+--- a/src/FoundationClasses/TKernel/NCollection/NCollection_SparseArrayBase.cxx
++++ b/src/FoundationClasses/TKernel/NCollection/NCollection_SparseArrayBase.cxx
+@@ -304,18 +304,6 @@
+ 
+ //=================================================================================================
+ 
+-NCollection_SparseArrayBase::Iterator::Iterator(const NCollection_SparseArrayBase* theArray)
+-    : myArr((NCollection_SparseArrayBase*)theArray),
+-      myHasMore(false),
+-      myIBlock(0),
+-      myInd(0),
+-      myBlock(nullptr, 0, 0)
+-{
+-  init(theArray);
+-}
+-
+-//=================================================================================================
+-
+ void NCollection_SparseArrayBase::Iterator::Next()
+ {
+   if (!myArr || !myHasMore)
