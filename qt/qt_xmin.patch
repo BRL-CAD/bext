@@ -1,11 +1,10 @@
-diff --git a/src/gui/CMakeLists.txt b/src/gui/CMakeLists.txt
-index 5799112..6db8402 100644
 --- a/src/gui/CMakeLists.txt
 +++ b/src/gui/CMakeLists.txt
-@@ -6,6 +6,28 @@ qt_find_package(WrapHarfbuzz MODULE PROVIDED_TARGETS WrapHarfbuzz::WrapHarfbuzz)
+@@ -5,6 +5,28 @@
+ qt_find_package(WrapHarfbuzz MODULE PROVIDED_TARGETS WrapHarfbuzz::WrapHarfbuzz)
  qt_find_package(WrapPNG MODULE PROVIDED_TARGETS WrapPNG::WrapPNG)
  qt_find_package(WrapFreetype MODULE PROVIDED_TARGETS WrapFreetype::WrapFreetype)
-
++
 +if(QT_FEATURE_xmin_x11)
 +    get_target_property(qt_xmin_font_files Xmin::QtX11 XMIN_FONT_FILES)
 +    if(NOT qt_xmin_font_files)
@@ -27,11 +26,10 @@ index 5799112..6db8402 100644
 +        file(COPY ${qt_xmin_font_files} DESTINATION "${qt_xmin_font_build_dir}")
 +    endif()
 +endif()
-+
+ 
  if (QT_FEATURE_gui)
      if(QT_QPA_PLATFORMS)
-         list(GET QT_QPA_PLATFORMS 0 _default_platform)
-@@ -373,6 +395,8 @@ if(QT_FEATURE_opengl)
+@@ -386,6 +408,8 @@
                      PlatformGraphics::PlatformGraphics
              )
          endif()
@@ -40,10 +38,10 @@ index 5799112..6db8402 100644
      elseif(NOT QT_FEATURE_opengl_dynamic)
          target_link_libraries(Gui PUBLIC WrapOpenGL::WrapOpenGL)
      endif()
-@@ -901,11 +925,17 @@ qt_internal_extend_target(Gui CONDITION QT_FEATURE_undogroup
+@@ -964,11 +988,17 @@
          util/qundogroup.cpp util/qundogroup.h
  )
-
+ 
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_glx_xlib_target Xmin::QtX11)
 +else()
@@ -57,12 +55,12 @@ index 5799112..6db8402 100644
 -        X11::X11
 +        ${qt_glx_xlib_target}
  )
-
+ 
  qt_internal_extend_target(Gui CONDITION QT_FEATURE_opengles2
-@@ -1087,14 +1117,20 @@ qt_internal_extend_target(Gui CONDITION QT_FEATURE_systemtrayicon AND TARGET Qt:
+@@ -1150,14 +1180,20 @@
          platform/unix/dbustray/qxdgnotificationproxy.cpp platform/unix/dbustray/qxdgnotificationproxy_p.h
  )
-
+ 
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_xkbcommon_target Xmin::QtX11)
 +else()
@@ -80,13 +78,11 @@ index 5799112..6db8402 100644
 -        XKB::XKB
 +        ${qt_xkbcommon_target}
  )
-
- qt_internal_extend_target(Gui CONDITION QT_FEATURE_metal
-diff --git a/src/gui/configure.cmake b/src/gui/configure.cmake
-index db35764..6b3bf38 100644
+ 
+ qt_internal_extend_target(Gui CONDITION QT_FEATURE_xdg_desktop_portal_file_transfer AND TARGET Qt::DBus AND QT_FEATURE_wayland
 --- a/src/gui/configure.cmake
 +++ b/src/gui/configure.cmake
-@@ -94,9 +94,11 @@ if(QT_FEATURE_system_zlib)
+@@ -94,6 +94,7 @@
      qt_add_qmake_lib_dependency(libpng zlib)
  endif()
  qt_find_package(Mtdev MODULE PROVIDED_TARGETS PkgConfig::Mtdev MODULE_NAME gui QMAKE_LIB mtdev)
@@ -94,11 +90,15 @@ index db35764..6b3bf38 100644
  qt_find_package(WrapOpenGL MODULE PROVIDED_TARGETS WrapOpenGL::WrapOpenGL MODULE_NAME gui QMAKE_LIB opengl)
  qt_find_package(GLESv2 MODULE
      PROVIDED_TARGETS GLESv2::GLESv2 MODULE_NAME gui QMAKE_LIB opengl_es2)
+@@ -105,6 +106,7 @@
+     set(_qt_gles3_test_libs GLESv3::GLESv3)
+ else()
+     set(_qt_gles3_test_libs GLESv2::GLESv2)
 +endif()
+ endif()
  qt_find_package(Tslib MODULE PROVIDED_TARGETS PkgConfig::Tslib MODULE_NAME gui QMAKE_LIB tslib)
  qt_find_package(WrapVulkanHeaders MODULE PROVIDED_TARGETS WrapVulkanHeaders::WrapVulkanHeaders
-     MODULE_NAME gui QMAKE_LIB vulkan MARK_OPTIONAL)
-@@ -115,6 +117,16 @@ if(LINUX OR FREEBSD OR QT_FIND_ALL_PACKAGES_ALWAYS)
+@@ -124,6 +126,16 @@
      qt_find_package(Wayland MODULE PROVIDED_TARGETS Wayland::Egl
                      MODULE_NAME gui QMAKE_LIB wayland_egl)
  endif()
@@ -115,18 +115,19 @@ index db35764..6b3bf38 100644
  if((X11_SUPPORTED) OR QT_FIND_ALL_PACKAGES_ALWAYS)
      qt_find_package(X11 MODULE PROVIDED_TARGETS X11::X11 MODULE_NAME gui QMAKE_LIB xlib)
  endif()
-@@ -215,6 +227,7 @@ if((X11_SUPPORTED) OR QT_FIND_ALL_PACKAGES_ALWAYS)
+@@ -224,6 +236,7 @@
          PROVIDED_TARGETS PkgConfig::XRender MODULE_NAME gui QMAKE_LIB xrender)
  endif()
  qt_add_qmake_lib_dependency(xrender xlib)
 +endif()
-
+ 
  # qt wayland client
  if(LINUX OR FREEBSD OR QT_FIND_ALL_PACKAGES_ALWAYS)
-@@ -603,6 +616,53 @@ glFramebufferTexture(GL_TEXTURE_2D, GL_DEPTH_STENCIL_ATTACHMENT, 1, 0);
+@@ -611,6 +624,53 @@
+     return 0;
  }
  ")
-
++
 +# xmin_x11
 +if(FEATURE_xmin_x11)
 +    qt_config_compile_test(xmin_x11
@@ -173,11 +174,10 @@ index db35764..6b3bf38 100644
 +    return screen;
 +}")
 +endif()
-+
+ 
  # xcb_syslibs
  qt_config_compile_test(xcb_syslibs
-     LABEL "XCB (extensions)"
-@@ -1221,20 +1281,30 @@ qt_feature("tuiotouch" PRIVATE
+@@ -1230,20 +1290,30 @@
      PURPOSE "Provides the TuioTouch input plugin."
      CONDITION QT_FEATURE_network AND QT_FEATURE_udpsocket
  )
@@ -210,7 +210,7 @@ index db35764..6b3bf38 100644
      EMIT_IF QT_FEATURE_xcb AND QT_FEATURE_xcb_glx_plugin
  )
  qt_feature("xcb-egl-plugin" PRIVATE
-@@ -1244,7 +1314,7 @@ qt_feature("xcb-egl-plugin" PRIVATE
+@@ -1253,7 +1323,7 @@
  )
  qt_feature("xcb-xlib" PRIVATE
      LABEL "XCB Xlib"
@@ -219,7 +219,7 @@ index db35764..6b3bf38 100644
  )
  qt_feature("xcb-sm" PRIVATE
      LABEL "xcb-sm"
-@@ -1261,16 +1331,16 @@ qt_feature("system-xcb-xinput" PRIVATE SYSTEM_LIBRARY
+@@ -1270,16 +1340,16 @@
  )
  qt_feature("xkbcommon" PUBLIC
      LABEL "xkbcommon"
@@ -239,11 +239,9 @@ index db35764..6b3bf38 100644
  )
  qt_feature("texthtmlparser" PUBLIC
      SECTION "Kernel"
-diff --git a/src/gui/qt_cmdline.cmake b/src/gui/qt_cmdline.cmake
-index cbafae7..4cdd0b0 100644
 --- a/src/gui/qt_cmdline.cmake
 +++ b/src/gui/qt_cmdline.cmake
-@@ -38,6 +38,7 @@ qt_commandline_option(sm TYPE boolean NAME sessionmanager)
+@@ -38,6 +38,7 @@
  qt_commandline_option(tslib TYPE boolean)
  qt_commandline_option(vulkan TYPE boolean)
  qt_commandline_option(xcb TYPE boolean)
@@ -251,27 +249,25 @@ index cbafae7..4cdd0b0 100644
  qt_commandline_option(bundled-xcb-xinput TYPE boolean)
  qt_commandline_option(xcb-native-painting TYPE boolean)
  qt_commandline_option(xcb-xlib TYPE boolean)
-diff --git a/src/plugins/platforminputcontexts/CMakeLists.txt b/src/plugins/platforminputcontexts/CMakeLists.txt
-index f54516c..af8395d 100644
 --- a/src/plugins/platforminputcontexts/CMakeLists.txt
 +++ b/src/plugins/platforminputcontexts/CMakeLists.txt
 @@ -1,7 +1,7 @@
  # Copyright (C) 2022 The Qt Company Ltd.
  # SPDX-License-Identifier: BSD-3-Clause
-
+ 
 -if(QT_FEATURE_xkbcommon)
 +if(QT_FEATURE_xkbcommon AND NOT QT_FEATURE_xmin_x11)
      add_subdirectory(compose)
  endif()
  if(QT_FEATURE_xkbcommon AND TARGET Qt::DBus AND UNIX AND NOT MACOS)
-diff --git a/src/plugins/platforms/xcb/CMakeLists.txt b/src/plugins/platforms/xcb/CMakeLists.txt
-index 204acd7..a8e77d0 100644
 --- a/src/plugins/platforms/xcb/CMakeLists.txt
 +++ b/src/plugins/platforms/xcb/CMakeLists.txt
-@@ -10,6 +10,29 @@ if(GCC)
+@@ -8,6 +8,29 @@
+ if(GCC)
+     # Work around GCC ABI issues
      add_compile_options(-Wno-psabi)
- endif()
-
++endif()
++
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_xcb_client_libraries Xmin::QtX11)
 +else()
@@ -293,12 +289,10 @@ index 204acd7..a8e77d0 100644
 +        XCB::XKB
 +        XKB::XKB
 +    )
-+endif()
-+
+ endif()
+ 
  qt_internal_add_module(XcbQpaPrivate
-     CONFIG_MODULE_NAME xcb_qpa_lib
-     INTERNAL_MODULE
-@@ -47,24 +70,9 @@ qt_internal_add_module(XcbQpaPrivate
+@@ -46,24 +69,9 @@
      INCLUDE_DIRECTORIES
          gl_integrations
      PUBLIC_LIBRARIES
@@ -323,11 +317,11 @@ index 204acd7..a8e77d0 100644
 +        ${qt_xcb_client_libraries}
      NO_UNITY_BUILD # X11 define clashes
  )
-
-@@ -83,12 +91,17 @@ qt_internal_extend_target(XcbQpaPrivate CONDITION QT_FEATURE_draganddrop
+ 
+@@ -82,12 +90,17 @@
          qxcbdrag.cpp qxcbdrag.h
  )
-
+ 
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_xcb_xlib_libraries Xmin::QtX11)
 +else()
@@ -336,22 +330,20 @@ index 204acd7..a8e77d0 100644
 +
  qt_internal_extend_target(XcbQpaPrivate CONDITION QT_FEATURE_xcb_xlib
      SOURCES
-         qt_xlib_wrapper.c qt_xlib_wrapper.h
+         qt_xlib_wrapper.cpp qt_xlib_wrapper.h
      PUBLIC_LIBRARIES
 -        X11::XCB
 -        X11::X11
 +        ${qt_xcb_xlib_libraries}
  )
-
+ 
  qt_internal_extend_target(XcbQpaPrivate CONDITION NOT QT_FEATURE_xcb_xlib
-diff --git a/src/plugins/platforms/offscreen/CMakeLists.txt b/src/plugins/platforms/offscreen/CMakeLists.txt
-index 907c2c9..b900459 100644
 --- a/src/plugins/platforms/offscreen/CMakeLists.txt
 +++ b/src/plugins/platforms/offscreen/CMakeLists.txt
-@@ -26,9 +26,15 @@ qt_internal_add_plugin(QOffscreenIntegrationPlugin
+@@ -24,9 +24,15 @@
  ## Scopes:
  #####################################################################
-
+ 
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_offscreen_xlib_target Xmin::QtX11)
 +else()
@@ -365,14 +357,12 @@ index 907c2c9..b900459 100644
 -        X11::X11
 +        ${qt_offscreen_xlib_target}
  )
-diff --git a/src/plugins/platforms/xcb/gl_integrations/xcb_glx/CMakeLists.txt b/src/plugins/platforms/xcb/gl_integrations/xcb_glx/CMakeLists.txt
-index f9f78ad..32bb053 100644
 --- a/src/plugins/platforms/xcb/gl_integrations/xcb_glx/CMakeLists.txt
 +++ b/src/plugins/platforms/xcb/gl_integrations/xcb_glx/CMakeLists.txt
-@@ -31,9 +31,15 @@ qt_internal_add_plugin(QXcbGlxIntegrationPlugin
+@@ -29,9 +29,15 @@
  ## Scopes:
  #####################################################################
-
+ 
 +if(QT_FEATURE_xmin_x11)
 +    set(qt_xcb_glx_library Xmin::QtX11)
 +else()
@@ -384,18 +374,16 @@ index f9f78ad..32bb053 100644
 -        XCB::GLX
 +        ${qt_xcb_glx_library}
  )
-
+ 
  qt_internal_extend_target(QXcbGlxIntegrationPlugin
-diff --git a/src/plugins/platforms/xcb/qxcbeventqueue.cpp b/src/plugins/platforms/xcb/qxcbeventqueue.cpp
-index fa9a7a3..37cc5d3 100644
 --- a/src/plugins/platforms/xcb/qxcbeventqueue.cpp
 +++ b/src/plugins/platforms/xcb/qxcbeventqueue.cpp
-@@ -341,7 +341,7 @@ void QXcbEventQueue::sendCloseConnectionEvent() const
+@@ -341,7 +341,7 @@
      xcb_create_window(c, XCB_COPY_FROM_PARENT,
                        window, screen->root,
                        0, 0, 1, 1, 0, XCB_WINDOW_CLASS_INPUT_ONLY,
 -                      screen->root_visual, 0, nullptr);
 +                      XCB_COPY_FROM_PARENT, 0, nullptr);
-
+ 
      event.response_type = XCB_CLIENT_MESSAGE;
      event.format = 32;
