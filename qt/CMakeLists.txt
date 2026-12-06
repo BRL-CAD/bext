@@ -143,8 +143,6 @@ if (ENABLE_QT)
 
   include("${CMAKE_CURRENT_SOURCE_DIR}/qt_dependencies.cmake")
   set(QT_CODEC_CACHE_FILE "${CMAKE_CURRENT_BINARY_DIR}/qt_codec_cache.cmake")
-  bext_qt_dependency_cache("${QT_CODEC_CACHE_FILE}")
-  file(SHA256 "${QT_CODEC_CACHE_FILE}" qt_codec_cache_hash)
 
   if (isMultiConfig)
     set(CBT $<CONFIG>)
@@ -183,6 +181,9 @@ if (ENABLE_QT)
   git_submodule_init(qt qtbase/configure
     PATCH_FILES ${QT_TRACKED_PATCH_FILES}
     INPUT_FILES "${CMAKE_CURRENT_LIST_FILE}")
+  # A source refresh clears this directory; create caches after it completes.
+  bext_qt_dependency_cache("${QT_CODEC_CACHE_FILE}")
+  file(SHA256 "${QT_CODEC_CACHE_FILE}" qt_codec_cache_hash)
   bext_patch_command(QT_PATCH_COMMAND ${QT_EXTRA_PATCHES})
   bext_patch_command(QTSVG_PATCH_COMMAND
     "${CMAKE_CURRENT_SOURCE_DIR}/qtsvg.patch")
