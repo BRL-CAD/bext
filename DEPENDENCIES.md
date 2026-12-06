@@ -87,7 +87,7 @@ can be applied without the later art rendering enhancements.
 | `proj` | `USE_GDAL` | `install` | `patch`, `sqlite3` | [repository](https://github.com/BRL-CAD/PROJ) |
 | `pugixml` | `USE_BRLCAD`, `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pugixml) |
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
-| `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `sqlite3`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
+| `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |
 | `regex` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/regex) |
 | `rkcommon` | `USE_OSPRAY` | `install` | `onetbb`, `patch` | [repository](https://github.com/BRL-CAD/rkcommon) |
