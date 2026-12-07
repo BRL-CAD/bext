@@ -1,0 +1,519 @@
+diff --git a/cola/libtopology/compute_forces.cpp b/cola/libtopology/compute_forces.cpp
+index 9f2f07ee..13361eef 100644
+--- a/cola/libtopology/compute_forces.cpp
++++ b/cola/libtopology/compute_forces.cpp
+@@ -226,7 +226,7 @@ static double hRule8(vpsc::Dim dim, const EdgePoint* u, const EdgePoint* v,
+  */
+ struct SparseMapMap {
+     cola::SparseMap &H;
+-    SparseMapMap(cola::SparseMap &H) : H(H) {}
++    SparseMapMap(cola::SparseMap &H_) : H(H_) {}
+     double& operator()(const EdgePoint *i, const EdgePoint* j) {
+         return H(i->node->id,j->node->id);
+     }
+@@ -237,7 +237,7 @@ struct SparseMapMap {
+ template <typename T>
+ struct ArrayMap {
+     valarray<T>& a;
+-    ArrayMap(valarray<T>& a) : a(a) {}
++    ArrayMap(valarray<T>& a_) : a(a_) {}
+     double& operator[](const EdgePoint *i) {
+         return a[i->node->id];
+     }
+@@ -259,9 +259,9 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
+         Edge* e=*i;
+         ConstEdgePoints path;
+         e->getPath(path);
+-        unsigned n=path.size();
+-        FILE_LOG(logDEBUG2) << "  path: n="<<n;
+-        COLA_ASSERT(n>=2);
++        unsigned pathSize=path.size();
++        FILE_LOG(logDEBUG2) << "  path: n="<<pathSize;
++        COLA_ASSERT(pathSize>=2);
+         double d=e->idealLength;
+ 
+         double weight=2.0/(d*d);
+@@ -277,7 +277,7 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
+         H(u,u)+=h;
+         double g1=weight*dl*gRule1(dim,u,v);
+         g[u]-=g1;
+-        if(n==2||dl>0) {
++        if(pathSize==2||dl>0) {
+             // rule 1
+             H(v,v)+=h;
+             g[v]+=g1; 
+@@ -285,11 +285,11 @@ void TopologyConstraints::computeForces(valarray<double>& gradient,
+             H(v,u)-=h;
+             continue;
+         }
+-        u=path[n-2]; v=path[n-1];
++        u=path[pathSize-2]; v=path[pathSize-1];
+         g[v]+=weight*dl*gRule1(dim,u,v);
+         H(v,v)+=weight*hRuleD1(dim,u,v,dl);
+         // remaining diagonal entries
+-        for(unsigned j=1;j<n-1;j++) {
++        for(unsigned j=1;j<pathSize-1;j++) {
+             u=path[j-1], v=path[j], w=path[j+1];
+             COLA_ASSERT(v->inSegment->length()>0);
+             COLA_ASSERT(w->inSegment->length()>0);
+diff --git a/cola/libtopology/orthogonal_topology.cpp b/cola/libtopology/orthogonal_topology.cpp
+index 03b59439..ca31818c 100644
+--- a/cola/libtopology/orthogonal_topology.cpp
++++ b/cola/libtopology/orthogonal_topology.cpp
+@@ -942,14 +942,14 @@ static void processLayoutConstraintEvent(LayoutScanlineNodeSet& scanline,
+ class EndpointAnchorInMoveDir
+ {
+     public:
+-        EndpointAnchorInMoveDir(size_t dimension, ConnRef *connRef,
+-                size_t endptIndex, size_t obstacleIndex,
+-                double obstacleOffset)
+-            : dimension(dimension),
+-              connRef(connRef),
+-              endptIndex(endptIndex),
+-              obstacleIndex(obstacleIndex),
+-              obstacleOffset(obstacleOffset)
++        EndpointAnchorInMoveDir(size_t dimension_, ConnRef *connRef_,
++                size_t endptIndex_, size_t obstacleIndex_,
++                double obstacleOffset_)
++            : dimension(dimension_),
++              connRef(connRef_),
++              endptIndex(endptIndex_),
++              obstacleIndex(obstacleIndex_),
++              obstacleOffset(obstacleOffset_)
+         {
+         }
+ 
+@@ -1438,13 +1438,13 @@ static void setupOrthogonalLayoutConstraints(Router *router,
+         while (needsSolving)
+         {
+             // Solve with this constraint set.
+-            vpsc::Constraints nonRedundantCs =
++            vpsc::Constraints innerNonRedundantCs =
+                     constraintsRemovingRedundantEqualities(vs, valid);
+-            vpsc::IncSolver vpscInstance(vs, nonRedundantCs);
++            vpsc::IncSolver innerVpscInstance(vs, innerNonRedundantCs);
+ #ifdef ORTHOG_TOPOLOGY_DEBUG
+             fprintf(stderr, "Solving...!\n");
+ #endif
+-            vpscInstance.satisfy();
++            innerVpscInstance.satisfy();
+             needsSolving = false;
+ 
+             for (vpsc::Constraints::iterator it = valid.begin();
+diff --git a/cola/libtopology/resize.cpp b/cola/libtopology/resize.cpp
+index 236c61e6..9ee4cd48 100644
+--- a/cola/libtopology/resize.cpp
++++ b/cola/libtopology/resize.cpp
+@@ -47,12 +47,12 @@ void feach(Container& c, Op op) {
+  * In either case the desired position is the centre of the target.
+  */
+ struct TransformNode {
+-    TransformNode(vpsc::Dim dim, const Rectangles& targets,
+-            const ResizeMap& resizes, Variables& vs)
+-        : dim(dim),
+-          targets(targets),
+-          resizes(resizes),
+-          vs(vs)
++    TransformNode(vpsc::Dim dim_, const Rectangles& targets_,
++            const ResizeMap& resizes_, Variables& vs_)
++        : dim(dim_),
++          targets(targets_),
++          resizes(resizes_),
++          vs(vs_)
+     {
+     }
+     Node* operator() (Node* u) {
+@@ -81,12 +81,12 @@ struct TransformNode {
+  */
+ struct CreateLeftRightDummyNodes
+ {
+-    CreateLeftRightDummyNodes(vpsc::Dim dim, const Rectangles& targets,
+-            Nodes& nodes, Variables& vs)
+-        : dim(dim),
+-          targets(targets),
+-          nodes(nodes),
+-          vs(vs)
++    CreateLeftRightDummyNodes(vpsc::Dim dim_, const Rectangles& targets_,
++            Nodes& nodes_, Variables& vs_)
++        : dim(dim_),
++          targets(targets_),
++          nodes(nodes_),
++          vs(vs_)
+     {
+     }
+     void operator() (pair<const unsigned, ResizeInfo>& p) {
+@@ -131,10 +131,10 @@ struct CreateLeftRightDummyNodes
+  */
+ struct SubstituteNodes
+ {
+-    SubstituteNodes(vpsc::Dim dim, ResizeMap& resizes, const Nodes& tn)
+-        : dim(dim),
+-          resizes(resizes),
+-          tn(tn)
++    SubstituteNodes(vpsc::Dim dim_, ResizeMap& resizes_, const Nodes& tn_)
++        : dim(dim_),
++          resizes(resizes_),
++          tn(tn_)
+     {
+     }
+     void operator() (Edge* e) {
+@@ -181,8 +181,8 @@ struct SubstituteNodes
+     const topology::Nodes& tn;
+ };
+ struct RevertNodes {
+-    RevertNodes(Nodes& orig) 
+-        : orig(orig) {}
++    RevertNodes(Nodes& orig_) 
++        : orig(orig_) {}
+     void operator() (Edge* e) {
+         e->forEachEdgePoint(*this);
+     }
+@@ -192,10 +192,10 @@ struct RevertNodes {
+     Nodes& orig;
+ };
+ struct CopyPositions {
+-    CopyPositions(vpsc::Dim dim, const Nodes& tn, const ResizeMap& rm)
+-        : dim(dim),
+-          tn(tn),
+-          rm(rm)
++    CopyPositions(vpsc::Dim dim_, const Nodes& tn_, const ResizeMap& rm_)
++        : dim(dim_),
++          tn(tn_),
++          rm(rm_)
+     {
+     }
+     void operator() (Node* v) {
+@@ -353,7 +353,7 @@ static void resizeAxis(vpsc::Dim dim, const Rectangles& targets,
+  * Otherwise, it simply creates a copy of the node's existing rectangle.
+  */
+ struct CreateTargetRect {
+-    CreateTargetRect(ResizeMap& resizes, set<unsigned>& fixed) : resizes(resizes), fixed(fixed) {}
++    CreateTargetRect(ResizeMap& resizes_, set<unsigned>& fixed_) : resizes(resizes_), fixed(fixed_) {}
+     Rectangle* operator() (Node* v) {
+         ResizeMap::iterator r=resizes.find(v->id);
+         Rectangle* target;
+diff --git a/cola/libtopology/topology_constraints.cpp b/cola/libtopology/topology_constraints.cpp
+index 8927ac69..e1a210d1 100644
+--- a/cola/libtopology/topology_constraints.cpp
++++ b/cola/libtopology/topology_constraints.cpp
+@@ -148,12 +148,12 @@ struct transferStraightConstraintChoose {
+      * @param target1 the first of two possible target segments for the transfer
+      * @param target2 the second of two possible target segments for the
+      * transfer
+-     * @param ignore the constraint which, in being satisfied, caused this
++     * @param ignore_ the constraint which, in being satisfied, caused this
+      * transfer and which should therefore not be transfered.
+      */
+     transferStraightConstraintChoose(Segment* target1, Segment* target2,
+-            StraightConstraint* ignore)
+-        : ignore(ignore) 
++            StraightConstraint* ignore_)
++        : ignore(ignore_) 
+     {
+         vpsc::Dim dim = ignore->scanDim;
+         double min1=min(target1->start->pos(vpsc::conjugate(dim)),target1->end->pos(vpsc::conjugate(dim)));
+@@ -284,7 +284,7 @@ toString() const {
+     return s.str();
+ }
+ struct buildRoute {
+-    buildRoute(straightener::Route* r, unsigned& n) : r(r), n(n) {}
++    buildRoute(straightener::Route* r_, unsigned& n_) : r(r_), n(n_) {}
+     void operator() (const Segment* s) {
+         EdgePoint* u=s->end;
+         r->xs[n]=u->posX();
+diff --git a/cola/libtopology/topology_constraints.h b/cola/libtopology/topology_constraints.h
+index a2341fe4..37ae2058 100644
+--- a/cola/libtopology/topology_constraints.h
++++ b/cola/libtopology/topology_constraints.h
+@@ -189,8 +189,8 @@ namespace topology {
+             Nodes& nodes,
+             Edges& edges,
+             cola::RootCluster* clusterHierarchy,
+-            vpsc::Variables& vs,
+-            vpsc::Constraints& cs);
++            vpsc::Variables& vs_,
++            vpsc::Constraints& cs_);
+         ~TopologyConstraints();
+         bool solve();
+         void constraints(std::vector<TopologyConstraint*> & ts) const;
+diff --git a/cola/libtopology/topology_constraints_constructor.cpp b/cola/libtopology/topology_constraints_constructor.cpp
+index 7f44b718..cb10f469 100644
+--- a/cola/libtopology/topology_constraints_constructor.cpp
++++ b/cola/libtopology/topology_constraints_constructor.cpp
+@@ -55,7 +55,7 @@ struct Event {
+     // the position of the scan line at which the event is triggered
+     double pos;
+     vpsc::Dim scanDim;
+-    Event(bool open, double pos) : open(open), pos(pos), scanDim(vpsc::UNSET) {}
++    Event(bool open_, double pos_) : open(open_), pos(pos_), scanDim(vpsc::UNSET) {}
+     virtual ~Event() {};
+     /*
+      * process is called for each event in pos order as part of the scan
+@@ -70,8 +70,8 @@ struct Event {
+  */
+ struct NodeEvent : Event {
+     Node *node;
+-    NodeEvent(bool open, double pos, Node *v)
+-        : Event(open,pos), node(v)
++    NodeEvent(bool open_, double pos_, Node *v)
++        : Event(open_,pos_), node(v)
+     {
+     }
+     ~NodeEvent(){}
+@@ -90,8 +90,8 @@ struct NodeEvent : Event {
+ struct NodeOpen : NodeEvent {
+     /// position in openNodes
+     OpenNodes::iterator openListIndex;
+-    NodeOpen(vpsc::Dim dim, Node *node)
+-        : NodeEvent(true,node->rect->getMinD(vpsc::conjugate(dim)),node)
++    NodeOpen(vpsc::Dim dim, Node *node_)
++        : NodeEvent(true,node_->rect->getMinD(vpsc::conjugate(dim)),node_)
+     {
+         scanDim = dim;
+     }
+@@ -140,10 +140,10 @@ struct NodeClose : NodeEvent {
+      */
+     NodeOpen* opening;
+     vpsc::Constraints& cs;
+-    NodeClose(vpsc::Dim dim, Node* node, NodeOpen* o, vpsc::Constraints& cs)
+-        : NodeEvent(false,node->rect->getMaxD(vpsc::conjugate(dim)),node)
++    NodeClose(vpsc::Dim dim, Node* node_, NodeOpen* o, vpsc::Constraints& cs_)
++        : NodeEvent(false,node_->rect->getMaxD(vpsc::conjugate(dim)),node_)
+         , opening(o)
+-        , cs(cs)
++        , cs(cs_)
+     {
+         COLA_ASSERT(opening->node == node);
+         scanDim = dim;
+@@ -198,8 +198,8 @@ struct NodeClose : NodeEvent {
+  */
+ struct SegmentEvent : Event {
+     Segment *s;
+-    SegmentEvent(vpsc::Dim dim, bool open, EdgePoint* v, Segment *s)
+-        : Event(open,v->pos(vpsc::conjugate(dim))), s(s) {}
++    SegmentEvent(vpsc::Dim dim, bool open_, EdgePoint* v, Segment *s_)
++        : Event(open_,v->pos(vpsc::conjugate(dim))), s(s_) {}
+ };
+ /*
+  * at a segment open we add the segment to the list of open segments
+@@ -207,8 +207,8 @@ struct SegmentEvent : Event {
+ struct SegmentOpen : SegmentEvent {
+     /// position in openSegments
+     OpenSegments::iterator openListIndex;
+-    SegmentOpen(vpsc::Dim dim, Segment *s)
+-        : SegmentEvent(dim, true,s->getMin(dim),s)
++    SegmentOpen(vpsc::Dim dim, Segment *s_)
++        : SegmentEvent(dim, true,s_->getMin(dim),s_)
+     {
+         scanDim = dim;
+     }
+@@ -220,9 +220,9 @@ struct SegmentOpen : SegmentEvent {
+         openListIndex=openSegments.insert(openSegments.end(),this);
+     }
+     string toString() {
+-        stringstream s;
+-        s<<"SegmentOpen@"<<pos;
+-        return s.str();
++        stringstream str;
++        str<<"SegmentOpen@"<<pos;
++        return str.str();
+     }
+ };
+ /*
+@@ -231,8 +231,8 @@ struct SegmentOpen : SegmentEvent {
+ struct SegmentClose : SegmentEvent {
+     /// opening corresponding to this closing
+     SegmentOpen* opening;
+-    SegmentClose(vpsc::Dim dim, Segment *s, SegmentOpen* so)
+-        : SegmentEvent(dim, false,s->getMax(dim),s), opening(so)
++    SegmentClose(vpsc::Dim dim, Segment *s_, SegmentOpen* so)
++        : SegmentEvent(dim, false,s_->getMax(dim),s_), opening(so)
+     {
+         COLA_ASSERT(opening->s==s);
+         scanDim = dim;
+@@ -246,9 +246,9 @@ struct SegmentClose : SegmentEvent {
+         delete this;
+     }
+     string toString() {
+-        stringstream s;
+-        s<<"SegmentClose@"<<pos;
+-        return s.str();
++        stringstream str;
++        str<<"SegmentClose@"<<pos;
++        return str.str();
+     }
+ };
+ /* 
+@@ -337,9 +337,9 @@ struct CompareEvents {
+         return false;
+     }
+ };
+-TriConstraint::TriConstraint(vpsc::Dim dim, const Node *u, const Node *v,
+-        const Node *w, double p, double g, bool left)
+-    : u(u), v(v), w(w), p(p), g(g), leftOf(left), scanDim(dim)
++TriConstraint::TriConstraint(vpsc::Dim dim, const Node *u_, const Node *v_,
++        const Node *w_, double p_, double g_, bool left)
++    : u(u_), v(v_), w(w_), p(p_), g(g_), leftOf(left), scanDim(dim)
+ {
+     COLA_ASSERT(assertFeasible());
+ }
+@@ -415,12 +415,12 @@ void Segment::transferStraightConstraint(StraightConstraint* s) {
+  * which to create the constraint
+  */
+ StraightConstraint::StraightConstraint(Segment* s, vpsc::Dim dim,
+-        Node* node,
+-        const EdgePoint::RectIntersect ri,
++        Node* node_,
++        const EdgePoint::RectIntersect ri_,
+         const double scanPos,
+         const double segmentPos,
+         const bool nodeLeft) 
+-    : TopologyConstraint(dim), segment(s), node(node), ri(ri), pos(scanPos)
++    : TopologyConstraint(dim), segment(s), node(node_), ri(ri_), pos(scanPos)
+ {
+     FILE_LOG(logDEBUG)<<"StraightConstraint ctor: pos="<<pos<<" edge id="<<s->edge->id<<" node id="<<node->id;
+     EdgePoint *u=s->start, *v=s->end;
+@@ -502,8 +502,8 @@ struct CreateBendConstraints
+ };
+ struct CreateSegmentEvents
+ {
+-    CreateSegmentEvents(vector<Event*>& events, vpsc::Dim dim)
+-        : events(events),
++    CreateSegmentEvents(vector<Event*>& events_, vpsc::Dim dim)
++        : events(events_),
+           scanDim(dim)
+     { }
+     void operator() (Segment* s)
+@@ -569,8 +569,8 @@ inline bool validTurn(EdgePoint* u, EdgePoint* v, EdgePoint* w) {
+     return false;
+ }
+ struct PruneDegenerate {
+-    PruneDegenerate(vpsc::Dim dim, list<EdgePoint*>& pruneList)
+-        : pruneList(pruneList),
++    PruneDegenerate(vpsc::Dim dim, list<EdgePoint*>& pruneList_)
++        : pruneList(pruneList_),
+           scanDim(dim)
+     {
+     }
+@@ -633,15 +633,15 @@ static void recCreateTopologyClusterNodes(cola::Cluster *cluster,
+     }
+ }
+ 
+-TopologyConstraints::TopologyConstraints(const vpsc::Dim axisDim, Nodes& nodes,
+-        Edges& edges, cola::RootCluster* clusterHierarchy, vpsc::Variables& vs,
+-        vpsc::Constraints& cs)
+-    : n(nodes.size()),
+-      nodes(nodes),
+-      edges(edges),
++TopologyConstraints::TopologyConstraints(const vpsc::Dim axisDim, Nodes& nodes_,
++        Edges& edges_, cola::RootCluster* clusterHierarchy, vpsc::Variables& vs_,
++        vpsc::Constraints& cs_)
++    : n(nodes_.size()),
++      nodes(nodes_),
++      edges(edges_),
+       clusters(clusterHierarchy),
+-      vs(vs),
+-      cs(cs),
++      vs(vs_),
++      cs(cs_),
+       dim(axisDim)
+ {
+     /*
+diff --git a/cola/libtopology/topology_graph.cpp b/cola/libtopology/topology_graph.cpp
+index e5f9f7cb..5ddcad2a 100644
+--- a/cola/libtopology/topology_graph.cpp
++++ b/cola/libtopology/topology_graph.cpp
+@@ -47,8 +47,8 @@ void setNodeVariables(Nodes& ns, std::vector<vpsc::Variable*>& vs) {
+ 
+ static const double POSITION_LIMIT = 1000000;
+ 
+-Node::Node(unsigned id, vpsc::Rectangle* r, vpsc::Variable* v)
+-    : id(id), rect(r), var(v)
++Node::Node(unsigned id_, vpsc::Rectangle* r, vpsc::Variable* v)
++    : id(id_), rect(r), var(v)
+ { 
+     COLA_ASSERT(initialPos(vpsc::XDIM) >- POSITION_LIMIT);
+     COLA_ASSERT(initialPos(vpsc::XDIM) < POSITION_LIMIT);
+@@ -368,7 +368,7 @@ straightener::Route* Edge::getRoute() const {
+     return r;
+ }
+ struct accumulateLength {
+-    accumulateLength(double& a) : a(a) {}
++    accumulateLength(double& a_) : a(a_) {}
+     void operator()(const Segment* s) {
+         a+=s->length();
+     }
+@@ -384,14 +384,14 @@ bool Edge::assertConvexBends() const {
+     return true;
+ }
+ struct PointToString {
+-    PointToString(stringstream& ss) : ss(ss) {}
++    PointToString(stringstream& ss_) : ss(ss_) {}
+     void operator()(const EdgePoint* p) {
+         ss << *p->node->rect << "," <<endl;
+     }
+     stringstream& ss;
+ };
+ struct SegmentToString {
+-    SegmentToString(stringstream& ss) : ss(ss) {}
++    SegmentToString(stringstream& ss_) : ss(ss_) {}
+     void operator()(const Segment* s) {
+         ss << s->toString() <<",";
+     }
+@@ -411,7 +411,7 @@ string Edge::toString() const {
+     return ss.str();
+ }
+ struct buildPath {
+-    buildPath(ConstEdgePoints& vs) : vs(vs) {}
++    buildPath(ConstEdgePoints& vs_) : vs(vs_) {}
+     void operator()(const EdgePoint* p) {
+         vs.push_back(p);
+     }
+@@ -431,7 +431,7 @@ bool assertConvexBends(const Edges& es) {
+ }
+ #ifndef NDEBUG
+ struct NoIntersection {
+-    NoIntersection(const Nodes& vs) : vs(vs) {}
++    NoIntersection(const Nodes& vs_) : vs(vs_) {}
+     void operator()(const Segment* s) {
+         for(Nodes::const_iterator v=vs.begin();v!=vs.end();++v) {
+             if(s->start->node->id==(*v)->id || s->end->node->id==(*v)->id) {
+diff --git a/cola/libtopology/topology_graph.h b/cola/libtopology/topology_graph.h
+index a8fced34..4e46dd19 100644
+--- a/cola/libtopology/topology_graph.h
++++ b/cola/libtopology/topology_graph.h
+@@ -210,15 +210,15 @@ namespace topology {
+          * @param start the EdgePoint at the start of the segment
+          * @param end the EdgePoint at the end of the segment
+          */
+-        Segment(Edge* edge, EdgePoint* start, EdgePoint* end) 
+-            : edge(edge), start(start), end(end)
++        Segment(Edge* edge_, EdgePoint* start_, EdgePoint* end_) 
++            : edge(edge_), start(start_), end(end_)
+         {
+             // no self loops!
+-            COLA_ASSERT(start!=end);
++            COLA_ASSERT(start_!=end_);
+             // the ends of the segment should not involve the same rectangle vertex
+-            COLA_ASSERT(!start->uniqueCheck(end));
+-            start->outSegment=this;
+-            end->inSegment=this;
++            COLA_ASSERT(!start_->uniqueCheck(end_));
++            start_->outSegment=this;
++            end_->inSegment=this;
+         }
+         /*
+          * add a new StraightConstraint to this segment (if necessary)
+@@ -411,9 +411,9 @@ namespace topology {
+         /**
+          * Construct an edge from a list of EdgePoint in sequence
+          */
+-        Edge(unsigned id, double idealLength, EdgePoints &vs) 
+-            : id(id)
+-            , idealLength(idealLength)
++        Edge(unsigned id_, double idealLength_, EdgePoints &vs) 
++            : id(id_)
++            , idealLength(idealLength_)
+             , firstSegment(nullptr), lastSegment(nullptr)
+             , nSegments(0)
+         {

@@ -625,6 +625,10 @@ add_project(opencv GROUPS "BRLCAD")
 # https://github.com/AngusJohnson/Clipper2
 add_project(clipper2 GROUPS "BRLCAD")
 
+# Adaptagrams - graph layout and connector routing libraries
+# https://github.com/mjwybrow/adaptagrams
+add_project(adaptagrams GROUPS BRLCAD)
+
 # GeometricTools - a collection of geometry algorithms.
 # https://github.com/davideberly/GeometricTools
 add_project(gte GROUPS "BRLCAD")

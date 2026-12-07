@@ -1,0 +1,22 @@
+diff --git a/cmake/AdaptagramsLibrary.cmake b/cmake/AdaptagramsLibrary.cmake
+index 084f2f47..227052c4 100644
+--- a/cmake/AdaptagramsLibrary.cmake
++++ b/cmake/AdaptagramsLibrary.cmake
+@@ -115,7 +115,7 @@ function(adaptagrams_add_library)
+ 
+             target_sources(${_variant} PUBLIC
+                 FILE_SET ${ALIB_NAME}_headers
+-                BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
++                BASE_DIRS ${CMAKE_SOURCE_DIR}/cola
+                 TYPE HEADERS
+                 FILES ${ALIB_HEADERS}
+             )
+@@ -123,7 +123,7 @@ function(adaptagrams_add_library)
+             install(
+                 TARGETS ${_variant}
+                 EXPORT AdaptagramsTargets
+-                FILE_SET ${ALIB_NAME}_headers DESTINATION include/${ALIB_EXPORT_SUBDIR}
++                FILE_SET ${ALIB_NAME}_headers DESTINATION include
+             )
+ 
+             list(APPEND _variants ${_variant})

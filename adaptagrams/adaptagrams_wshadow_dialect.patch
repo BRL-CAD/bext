@@ -1,0 +1,445 @@
+diff --git a/cola/libdialect/aca.cpp b/cola/libdialect/aca.cpp
+index 73b42d79..7b1e97cb 100644
+--- a/cola/libdialect/aca.cpp
++++ b/cola/libdialect/aca.cpp
+@@ -1939,15 +1939,15 @@ void ACALayout::outputInstanceToSVG(std::string instanceName)
+             "inkscape:label=\"Rects\">\n");
+     for (size_t i = 0; i < m_rs.size(); ++i)
+     {
+-        double minX = m_rs[i]->getMinX();
+-        double maxX = m_rs[i]->getMaxX();
+-        double minY = m_rs[i]->getMinY();
+-        double maxY = m_rs[i]->getMaxY();
++        double rectMinX = m_rs[i]->getMinX();
++        double rectMaxX = m_rs[i]->getMaxX();
++        double rectMinY = m_rs[i]->getMinY();
++        double rectMaxY = m_rs[i]->getMaxY();
+     
+         fprintf(fp, "<rect id=\"rect-%u\" x=\"%g\" y=\"%g\" width=\"%g\" "
+                 "height=\"%g\" style=\"stroke-width: 1px; stroke: black; "
+                 "fill: %s; fill-opacity: 0.3;\" />\n",
+-                (unsigned) i, minX, minY, maxX - minX, maxY - minY,
++                (unsigned) i, rectMinX, rectMinY, rectMaxX - rectMinX, rectMaxY - rectMinY,
+                 m_ignoreNodeForOPWithOffsets[i] ? "red" : "blue");
+     }
+     fprintf(fp, "</g>\n");
+diff --git a/cola/libdialect/chains.h b/cola/libdialect/chains.h
+index ca5901b7..6e1b76e3 100644
+--- a/cola/libdialect/chains.h
++++ b/cola/libdialect/chains.h
+@@ -148,8 +148,8 @@ typedef std::vector<BendSequence_SP> BendSequences;
+ //! @brief A bend point deliberately added to a connector route, for aesthetic reasons.
+ struct AestheticBend {
+ 
+-    AestheticBend(Edge_SP edge, Node_SP bendNode, Node_SP nbrNode1, Node_SP nbrNode2)
+-        : edge(edge), bendNode(bendNode), nbrNode1(nbrNode1), nbrNode2(nbrNode2) {}
++    AestheticBend(Edge_SP edge_, Node_SP bendNode_, Node_SP nbrNode1_, Node_SP nbrNode2_)
++        : edge(edge_), bendNode(bendNode_), nbrNode1(nbrNode1_), nbrNode2(nbrNode2_) {}
+ 
+     //! @brief  Add the bend node to the edge.
+     void addBendToEdge(void);
+diff --git a/cola/libdialect/constraints.h b/cola/libdialect/constraints.h
+index f2427806..773192b5 100644
+--- a/cola/libdialect/constraints.h
++++ b/cola/libdialect/constraints.h
+@@ -174,7 +174,7 @@ struct SepPair {
+ //! Since each SepPair may represent up to two VPSC constraints (one in each dimension), we need a simple wrapper
+ //! struct to represent each dimension.
+ struct SepPairSubConstraintInfo : public cola::SubConstraintInfo {
+-    SepPairSubConstraintInfo(SepPair_SP sp, vpsc::Dim dim) : cola::SubConstraintInfo(0), sp(sp), dim(dim) {}
++    SepPairSubConstraintInfo(SepPair_SP sp_, vpsc::Dim dim_) : cola::SubConstraintInfo(0), sp(sp_), dim(dim_) {}
+     SepPair_SP sp = nullptr;
+     vpsc::Dim dim;
+ };
+@@ -427,8 +427,8 @@ struct SepCo {
+     //! @param[in] right  The righthand Node (i.e. the one with larger coordinate)
+     //! @param[in] gap  The desired gap between the centres of the Nodes
+     //! @param[in] exact  Says whether the gap is exact or a minimum.
+-    SepCo(vpsc::Dim dim, Node_SP left, Node_SP right, double gap, bool exact=false)
+-        : dim(dim), left(left), right(right), gap(gap), exact(exact) {}
++    SepCo(vpsc::Dim dim_, Node_SP left_, Node_SP right_, double gap_, bool exact_=false)
++        : dim(dim_), left(left_), right(right_), gap(gap_), exact(exact_) {}
+ 
+     //! @brief  Allocate cola::CompoundConstraints to represent this SepCo.
+     //! @param[in] cgr  A ColaGraphRep so that Node Id's can be mapped to Rectangle indices.
+diff --git a/cola/libdialect/edges.cpp b/cola/libdialect/edges.cpp
+index 507611a6..e1acdaa5 100644
+--- a/cola/libdialect/edges.cpp
++++ b/cola/libdialect/edges.cpp
+@@ -158,8 +158,8 @@ string Edge::writePolylineConnectorData(void) const {
+     Point p = route.front();
+     ss << string_format("M %.2f,%.2f", p.x, p.y);
+     for (auto it = route.begin() + 1; it != route.end(); ++it) {
+-        Point p = *it;
+-        ss << string_format("L %.2f,%.2f", p.x, p.y);
++        Point pt = *it;
++        ss << string_format("L %.2f,%.2f", pt.x, pt.y);
+     }
+     return ss.str();
+ }
+diff --git a/cola/libdialect/expansion.cpp b/cola/libdialect/expansion.cpp
+index 051038a3..ce0b8581 100644
+--- a/cola/libdialect/expansion.cpp
++++ b/cola/libdialect/expansion.cpp
+@@ -312,12 +312,12 @@ ProjSeq_SP ExpansionGoal::tryExpansionRec(ProjSeq_SP ps0, std::deque<ExpansionGo
+ }
+ 
+ 
+-ContainedSegment::ContainedSegment(unsigned goalID, Avoid::Point basept, Avoid::Point localGoalPt, Avoid::Point globalGoalPt,
+-                 double padding, TreePlacement_SP tp, vpsc::Dim sepDim)
+-    : goalID(goalID), basept(basept), localGoalPt(localGoalPt), globalGoalPt(globalGoalPt),
+-      padding(padding), tp(tp), sepDim(sepDim),
+-      localGoalSeg(basept, localGoalPt),
+-      globalGoalSeg(basept, globalGoalPt) {}
++ContainedSegment::ContainedSegment(unsigned goalID_, Avoid::Point basept_, Avoid::Point localGoalPt_, Avoid::Point globalGoalPt_,
++                 double padding_, TreePlacement_SP tp_, vpsc::Dim sepDim_)
++    : goalID(goalID_), basept(basept_), localGoalPt(localGoalPt_), globalGoalPt(globalGoalPt_),
++      padding(padding_), tp(tp_), sepDim(sepDim_),
++      localGoalSeg(basept_, localGoalPt_),
++      globalGoalSeg(basept_, globalGoalPt_) {}
+ 
+ 
+ double ContainedSegment::measureShortage(void) const {
+diff --git a/cola/libdialect/graphs.cpp b/cola/libdialect/graphs.cpp
+index 8c0fe61d..5f5d858e 100644
+--- a/cola/libdialect/graphs.cpp
++++ b/cola/libdialect/graphs.cpp
+@@ -1195,10 +1195,10 @@ void Graph::solidifyAlignedEdges(vpsc::Dim dim, const ColaOptions &opts) {
+             // to setting the new constraints on src and the edgeNode, and on tgt and edgeNode.
+             // Otherwise we will pass redundant equality constraints to VPSC, which will report
+             // an unsatisfiability.
+-            id_type sid = src->id(),
+-                    tid = tgt->id(),
++            id_type srcId = src->id(),
++                    tgtId = tgt->id(),
+                     eid = edgeNode->id();
+-            m_sepMatrix.free(sid, tid);
++            m_sepMatrix.free(srcId, tgtId);
+             // NB: Another very important implementation detail is that we use CENTRE gaps
+             // here, not BDRY gaps. For if the user has set an extra boundary gap in the SepMatrix,
+             // then the gaps will be made much larger than we want.
+@@ -1208,8 +1208,8 @@ void Graph::solidifyAlignedEdges(vpsc::Dim dim, const ColaOptions &opts) {
+             // used by the Graph's destress method. However there are other times when both vertical and
+             // horizontal edges are used in conjunction, while projecting in both dimensions; for example,
+             // this happens in the Graph's makeFeasible method.
+-            m_sepMatrix.addSep(sid, eid, GapType::CENTRE, sd, SepType::INEQ, srcGap);
+-            m_sepMatrix.addSep(eid, tid, GapType::CENTRE, sd, SepType::INEQ, tgtGap);
++            m_sepMatrix.addSep(srcId, eid, GapType::CENTRE, sd, SepType::INEQ, srcGap);
++            m_sepMatrix.addSep(eid, tgtId, GapType::CENTRE, sd, SepType::INEQ, tgtGap);
+         }
+     }
+ }
+diff --git a/cola/libdialect/graphs.h b/cola/libdialect/graphs.h
+index 1082c8a1..1365c89b 100644
+--- a/cola/libdialect/graphs.h
++++ b/cola/libdialect/graphs.h
+@@ -57,8 +57,8 @@ struct BoundingBox {
+     //! @param[in]  X  Upper bound on x-coordinates of the box.
+     //! @param[in]  y  Lower bound on y-coordinates of the box.
+     //! @param[in]  Y  Upper bound on y-coordinates of the box.
+-    BoundingBox(double x, double X, double y, double Y) :
+-        x(x), X(X), y(y), Y(Y) {}
++    BoundingBox(double x_, double X_, double y_, double Y_) :
++        x(x_), X(X_), y(y_), Y(Y_) {}
+ 
+     //! @brief  Default constructor.
+     //!
+diff --git a/cola/libdialect/logging.cpp b/cola/libdialect/logging.cpp
+index 301c7379..dc4d2693 100644
+--- a/cola/libdialect/logging.cpp
++++ b/cola/libdialect/logging.cpp
+@@ -35,13 +35,13 @@ using namespace dialect;
+ using std::string;
+ using std::vector;
+ 
+-Logger::Logger(std::string outputDir, std::string prefix, bool verbose, bool addSVG)
+-    : outputDir(outputDir), prefix(prefix), verbose(verbose), addSVG(addSVG)
++Logger::Logger(std::string outputDir_, std::string prefix_, bool verbose_, bool addSVG_)
++    : outputDir(outputDir_), prefix(prefix_), verbose(verbose_), addSVG(addSVG_)
+ {
+-    if (outputDir.size() > 0) hasOutputDir = true;
+-    if (prefix.size() > 0) {
++    if (outputDir_.size() > 0) hasOutputDir = true;
++    if (prefix_.size() > 0) {
+         hasPrefix = true;
+-        prefix += "_";
++        prefix_ += "_";
+     }
+ }
+ 
+diff --git a/cola/libdialect/nearalign.h b/cola/libdialect/nearalign.h
+index 2e9e8f02..c6f9324e 100644
+--- a/cola/libdialect/nearalign.h
++++ b/cola/libdialect/nearalign.h
+@@ -108,11 +108,11 @@ double manhattan(Node_SP u, Node_SP v);
+ struct PotentialAlignment {
+ 
+     //! @brief  Standard Constructor.
+-    PotentialAlignment(Node_SP u, Node_SP v, AlignmentFlag flag)
+-        : u(u),
+-          v(v),
+-          flag(flag),
+-          cost(manhattan(u, v)) {}
++    PotentialAlignment(Node_SP u_, Node_SP v_, AlignmentFlag flag_)
++        : u(u_),
++          v(v_),
++          flag(flag_),
++          cost(manhattan(u_, v_)) {}
+ 
+     //! @brief  Remove from linked list.
+     void remove(void);
+diff --git a/cola/libdialect/ortho.h b/cola/libdialect/ortho.h
+index 9a159bdb..99239ee7 100644
+--- a/cola/libdialect/ortho.h
++++ b/cola/libdialect/ortho.h
+@@ -228,11 +228,11 @@ struct Compass {
+ typedef std::pair<double, double> interval;
+ 
+ struct LineSegment {
+-    LineSegment(Avoid::Point p0, Avoid::Point p1)
+-        : p0(p0), p1(p1),
+-          x0(p0.x), y0(p0.y),
+-          x1(p1.x), y1(p1.y),
+-          direc(Compass::cardinalDirection(p0, p1)),
++    LineSegment(Avoid::Point p0_, Avoid::Point p1_)
++        : p0(p0_), p1(p1_),
++          x0(p0_.x), y0(p0_.y),
++          x1(p1_.x), y1(p1_.y),
++          direc(Compass::cardinalDirection(p0_, p1_)),
+           varDim(Compass::varDim.at(direc)),
+           constDim(Compass::constDim.at(direc))
+     {
+diff --git a/cola/libdialect/planarise.cpp b/cola/libdialect/planarise.cpp
+index 413a6f89..33e58011 100644
+--- a/cola/libdialect/planarise.cpp
++++ b/cola/libdialect/planarise.cpp
+@@ -100,22 +100,22 @@ void EdgeSegment::addSep(SepMatrix &m) const {
+     m.addSep(openingNode->id(), closingNode->id(), GapType::CENTRE, d, SepType::INEQ, upperBound - lowerBound);
+ }
+ 
+-Event::Event(EdgeSegment *seg, Node_SP endpt, EventType type)
+-    : seg(seg),
+-      endpt(endpt),
+-      type(type),
++Event::Event(EdgeSegment *seg_, Node_SP endpt_, EventType type_)
++    : seg(seg_),
++      endpt(endpt_),
++      type(type_),
+       companion(nullptr)
+ {
+-    Point c = endpt->getCentre();
+-    constCoord = seg->orientation == vpsc::HORIZONTAL ? c.y : c.x;
++    Point c = endpt_->getCentre();
++    constCoord = seg_->orientation == vpsc::HORIZONTAL ? c.y : c.x;
+     varCoord = seg->orientation == vpsc::HORIZONTAL ? c.x : c.y;
+ }
+ 
+-Event::Event(double varCoord, Node_SP node, EventType type)
++Event::Event(double varCoord_, Node_SP node, EventType type_)
+     : seg(nullptr),
+       endpt(node),
+-      varCoord(varCoord),
+-      type(type),
++      varCoord(varCoord_),
++      type(type_),
+       companion(nullptr) {}
+ 
+ double Event::x(void) {
+diff --git a/cola/libdialect/planarise.h b/cola/libdialect/planarise.h
+index 38893dd9..9464d746 100644
+--- a/cola/libdialect/planarise.h
++++ b/cola/libdialect/planarise.h
+@@ -85,7 +85,7 @@ struct Event {
+ 
+     //! @brief  Constructor for use with the "near alignments" process.
+     //!         See nearalign.h.
+-    Event(double varCoord, Node_SP node, EventType type);
++    Event(double varCoord_, Node_SP node, EventType type_);
+ 
+     Node_SP getNode(void) { return endpt; }
+ 
+diff --git a/cola/libdialect/quadaction.cpp b/cola/libdialect/quadaction.cpp
+index 035bd404..eb17e717 100644
+--- a/cola/libdialect/quadaction.cpp
++++ b/cola/libdialect/quadaction.cpp
+@@ -38,8 +38,8 @@ using std::sort;
+ 
+ using namespace dialect;
+ 
+-Nbr::Nbr(id_type id, double dx, double dy) :
+-    id(id), x(dx), y(dy) {
++Nbr::Nbr(id_type id_, double dx, double dy) :
++    id(id_), x(dx), y(dy) {
+     // At least one of dx and dy must be nonzero, since otherwise
+     // this Nbr would sit right atop the centre node, which is not
+     // allowed.
+@@ -107,7 +107,7 @@ string Assignment::toString() const {
+     return s;
+ }
+ 
+-Quad::Quad(unsigned int num) : num(num) {
++Quad::Quad(unsigned int num_) : num(num_) {
+     // The only valid num's for quadrants are 0, 1, 2, 3.
+     COLA_ASSERT(num <= 3);
+ }
+@@ -149,8 +149,8 @@ Assignment Quad::constructAssignmentForAction(char action) const {
+     return Assignment(semis, cost);
+ }
+ 
+-Arrangement::Arrangement(Nbrs nbrs) :
+-    nbrs(nbrs),
++Arrangement::Arrangement(Nbrs nbrs_) :
++    nbrs(nbrs_),
+     semis({nullptr, nullptr, nullptr, nullptr}),
+     quads({make_shared<Quad>(0), make_shared<Quad>(1), make_shared<Quad>(2), make_shared<Quad>(3)})
+ {
+@@ -277,8 +277,8 @@ Assignments Arrangement::computeNAssignments(unsigned N) const {
+     }
+     // Sort the assignments by cost.
+     sort(asgns.begin(), asgns.end(),
+-        [](const Assignment_SP &a, const Assignment_SP &b) -> bool {
+-            return a->cost < b->cost;
++        [](const Assignment_SP &asgnA, const Assignment_SP &asgnB) -> bool {
++            return asgnA->cost < asgnB->cost;
+         }
+     );
+     return asgns;
+diff --git a/cola/libdialect/quadaction.h b/cola/libdialect/quadaction.h
+index 5e6edb07..66eab9f2 100644
+--- a/cola/libdialect/quadaction.h
++++ b/cola/libdialect/quadaction.h
+@@ -66,11 +66,11 @@ struct Nbr {
+ 
+     //! @brief  Standard constructor.
+     //!
+-    //! @param[in]  id  a unique identifier; useful for associating an
++    //! @param[in]  id_  a unique identifier; useful for associating an
+     //!             instance with the node it represents
+     //! @param[in]  dx  x-displacement of this Nbr relative to central node
+     //! @param[in]  dy  y-displacement of this Nbr relative to central node
+-    Nbr(id_type id, double dx, double dy);
++    Nbr(id_type id_, double dx, double dy);
+ 
+     //! @return  A code number from 0 to 7, indicating where this neighbour
+     //!         lies relative to the central node:
+@@ -103,7 +103,7 @@ struct Assignment {
+     //! @param[in]  cost  the cost of this assignment, which measures the sum
+     //!                   of angular displacements of Nbrs from their original
+     //!                   positions
+-    Assignment(const Nbrs &semis, double cost) : semis(semis), cost(cost) {}
++    Assignment(const Nbrs &semis_, double cost_) : semis(semis_), cost(cost_) {}
+ 
+     //! @brief  Default constructor.
+     //!
+@@ -140,8 +140,8 @@ struct Quad {
+ 
+     //! @brief  Standard constructor.
+     //!
+-    //! @param[in]  num  The number of this quadrant in {0, 1, 2, 3}
+-    Quad(unsigned int num);
++    //! @param[in]  num_  The number of this quadrant in {0, 1, 2, 3}
++    Quad(unsigned int num_);
+ 
+     //! @brief  Add a neighbour.
+     void addNbr(const Nbr_SP &nbr) { nbrs.push_back(nbr); }
+@@ -182,8 +182,8 @@ struct Arrangement {
+ 
+     //! @brief  Standard constructor.
+     //!
+-    //! @param[in]  nbrs  all the Nbrs of the (implied) centre node
+-    Arrangement(Nbrs nbrs);
++    //! @param[in]  nbrs_  all the Nbrs of the (implied) centre node
++    Arrangement(Nbrs nbrs_);
+ 
+     //! @brief  Get the "vacancy vector" for this Arrangement
+     //!
+diff --git a/cola/libdialect/routing.cpp b/cola/libdialect/routing.cpp
+index dad79e37..d0c9a8fa 100644
+--- a/cola/libdialect/routing.cpp
++++ b/cola/libdialect/routing.cpp
+@@ -61,13 +61,13 @@ void RoutingAdapter::addNodes(const NodesById &nodes) {
+     }
+ }
+ 
+-void RoutingAdapter::addEdges(const EdgesById &edges, const EdgeConnDirsById *connDirs) {
++void RoutingAdapter::addEdges(const EdgesById &edges_, const EdgeConnDirsById *connDirs) {
+     // We take advantage of the ordered nature of the maps.
+-    auto it = edges.begin();
++    auto it = edges_.begin();
+     if (connDirs != nullptr) {
+         auto jt = connDirs->begin();
+         // Before falling off the end of either map...
+-        while (it != edges.end() && jt != connDirs->end()) {
++        while (it != edges_.end() && jt != connDirs->end()) {
+             auto p = *it;
+             auto q = *jt;
+             // Record the Edge in the local lookup.
+@@ -102,7 +102,7 @@ void RoutingAdapter::addEdges(const EdgesById &edges, const EdgeConnDirsById *co
+     }
+     // In case we fell off the end of the connDirs map first, then all remaining edges
+     // take the default of ConnDirAll.
+-    while (it != edges.end()) {
++    while (it != edges_.end()) {
+         auto p = *it;
+         // Record the Edge in the local lookup.
+         this->edges.insert(p);
+@@ -155,19 +155,19 @@ void RoutingAdapter::recordRoutes(bool refine) {
+             refined_pts.push_back(pts[0]);
+             // Now the sliding window:
+             while (i + 1 < N) {
+-                Point p = pts[i+1],
+-                      q = pts[i+2];
+-                double dx = q.x - p.x,
+-                       dy = q.y - p.y;
++                Point pt1 = pts[i+1],
++                      pt2 = pts[i+2];
++                double dx = pt2.x - pt1.x,
++                       dy = pt2.y - pt1.y;
+                 if (fabs(dx) < epsilon && fabs(dy) < epsilon) {
+-                    // p and q are essentially coincident, so they add nothing to
++                    // pt1 and pt2 are essentially coincident, so they add nothing to
+                     // the route, and we can skip them both.
+                     // Advance the sliding window by 2.
+                     i += 2;
+                 } else {
+-                    // p and q are actually distinct points, so we keep the first,
++                    // pt1 and pt2 are actually distinct points, so we keep the first,
+                     // and advance the sliding window by 1.
+-                    refined_pts.push_back(p);
++                    refined_pts.push_back(pt1);
+                     ++i;
+                 }
+             }
+diff --git a/cola/libdialect/routing.h b/cola/libdialect/routing.h
+index eea927eb..e4aa6729 100644
+--- a/cola/libdialect/routing.h
++++ b/cola/libdialect/routing.h
+@@ -65,13 +65,13 @@ struct RoutingAdapter {
+     void addNodes(const NodesById &nodes);
+ 
+     //! @brief  Add edges.
+-    //! @param[in] edges  The Edges to be added, given by an EdgesById mapping.
++    //! @param[in] edges_  The Edges to be added, given by an EdgesById mapping.
+     //! @param[in] connDirs  Optional specification of the allowed connection directions at the source and
+     //!                      target ends of the Edges. Specifically, an Edge's ID should map to a pair
+     //!                      (srcConnDirs, tgtConnDirs) giving the allowed directions for source and target
+     //!                      respectively. For any Edge whose ID is not present in the mapping, all connection
+     //!                      directions are allowed at both ends.
+-    void addEdges(const EdgesById &edges, const EdgeConnDirsById *connDirs = nullptr);
++    void addEdges(const EdgesById &edges_, const EdgeConnDirsById *connDirs = nullptr);
+ 
+     //! @brief  Do the routing.
+     //! @param[in] processing  Set to the desired level of route processing. Default: routes are
+diff --git a/cola/libdialect/util.h b/cola/libdialect/util.h
+index a064ac5c..3012711b 100644
+--- a/cola/libdialect/util.h
++++ b/cola/libdialect/util.h
+@@ -75,7 +75,7 @@ struct Matrix2d {
+     int rows, cols;
+     std::vector<T> data;
+     Matrix2d() : rows(0), cols(0) {}
+-    Matrix2d(int rows, int cols) : rows(rows), cols(cols), data(rows*cols)
++    Matrix2d(int rows_, int cols_) : rows(rows_), cols(cols_), data(rows_*cols_)
+     { }
+ 
+     T operator()(int i, int j) const

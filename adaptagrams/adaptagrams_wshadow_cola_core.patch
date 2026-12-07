@@ -1,0 +1,439 @@
+diff --git a/cola/libcola/cc_clustercontainmentconstraints.cpp b/cola/libcola/cc_clustercontainmentconstraints.cpp
+index 390f5e1d..37bdbf13 100644
+--- a/cola/libcola/cc_clustercontainmentconstraints.cpp
++++ b/cola/libcola/cc_clustercontainmentconstraints.cpp
+@@ -38,13 +38,13 @@ static const int BelowBoundary = -1;
+ class ClusterShapeOffsets : public SubConstraintInfo
+ {
+     public:
+-        ClusterShapeOffsets(unsigned ind, vpsc::Dim dim, double offset, int boundarySide,
+-                unsigned int boundaryVar) :
++        ClusterShapeOffsets(unsigned ind, vpsc::Dim dim_, double offset_, int boundarySide_,
++                unsigned int boundaryVar_) :
+             SubConstraintInfo(ind),
+-            offset(offset),
+-            dim(dim),
+-            boundarySide(boundarySide),
+-            boundaryVar(boundaryVar)
++            offset(offset_),
++            dim(dim_),
++            boundarySide(boundarySide_),
++            boundaryVar(boundaryVar_)
+         {
+         }
+         double offset;    // half the width or height value
+diff --git a/cola/libcola/cc_nonoverlapconstraints.h b/cola/libcola/cc_nonoverlapconstraints.h
+index 0904ece0..512c0414 100644
+--- a/cola/libcola/cc_nonoverlapconstraints.h
++++ b/cola/libcola/cc_nonoverlapconstraints.h
+@@ -41,20 +41,20 @@ class OverlapShapeOffsets : public SubConstraintInfo
+ {
+     public:
+         OverlapShapeOffsets(unsigned ind, double xOffset, double yOffset,
+-                unsigned int group)
++                unsigned int group_)
+             : SubConstraintInfo(ind),
+               cluster(nullptr),
+               rectPadding(0),
+-              group(group)
++              group(group_)
+         {
+             halfDim[0] = xOffset;
+             halfDim[1] = yOffset;
+         }
+-        OverlapShapeOffsets(unsigned ind, Cluster *cluster, unsigned int group)
++        OverlapShapeOffsets(unsigned ind, Cluster *cluster_, unsigned int group_)
+             : SubConstraintInfo(ind),
+-              cluster(cluster),
+-              rectPadding(cluster->margin()),
+-              group(group)
++              cluster(cluster_),
++              rectPadding(cluster_->margin()),
++              group(group_)
+         {
+             halfDim[0] = 0;
+             halfDim[1] = 0;
+diff --git a/cola/libcola/cola.cpp b/cola/libcola/cola.cpp
+index 739c6ea1..bd63176c 100644
+--- a/cola/libcola/cola.cpp
++++ b/cola/libcola/cola.cpp
+@@ -39,11 +39,11 @@ ConstrainedMajorizationLayout
+ ::ConstrainedMajorizationLayout(
+         vector<Rectangle*>& rs,
+         const vector<Edge>& es,
+-        RootCluster *clusterHierarchy,
++        RootCluster *clusterHierarchy_,
+         const double idealLength,
+         EdgeLengths eLengths,
+         TestConvergence *doneTest,
+-        PreIteration* preIteration,
++        PreIteration* preIteration_,
+         bool useNeighbourStress)
+     : n(rs.size()),
+       lap2(valarray<double>(n*n)), 
+@@ -51,13 +51,13 @@ ConstrainedMajorizationLayout
+       tol(1e-7),
+       done(doneTest),
+       using_default_done(false),
+-      preIteration(preIteration),
++      preIteration(preIteration_),
+       X(valarray<double>(n)), Y(valarray<double>(n)),
+       stickyNodes(false), 
+       startX(valarray<double>(n)), startY(valarray<double>(n)),
+       constrainedLayout(false),
+       nonOverlappingClusters(false),
+-      clusterHierarchy(clusterHierarchy),
++      clusterHierarchy(clusterHierarchy_),
+       gpX(nullptr), gpY(nullptr),
+       ccs(nullptr),
+       unsatisfiableX(nullptr), unsatisfiableY(nullptr),
+@@ -155,24 +155,24 @@ ConstrainedMajorizationLayout
+ // stickyNodes adds a small force attracting nodes 
+ // back to their starting positions
+ void ConstrainedMajorizationLayout::setStickyNodes(
+-        const double stickyWeight, 
+-        valarray<double> const & startX,
+-        valarray<double> const & startY) {
+-    COLA_ASSERT( startX.size()==n && startY.size()==n);
++        const double stickyWeight_, 
++        valarray<double> const & startX_,
++        valarray<double> const & startY_) {
++    COLA_ASSERT( startX_.size()==n && startY_.size()==n);
+     stickyNodes = true;
+     // not really constrained but we want to use GP solver rather than 
+     // ConjugateGradient
+     constrainedLayout = true; 
+-    this->stickyWeight=stickyWeight;
+-    this->startX = startX;
+-    this->startY = startY;
++    this->stickyWeight=stickyWeight_;
++    this->startX = startX_;
++    this->startY = startY_;
+     for(unsigned i = 0; i<n; i++) {
+         lap2[i*n+i]-=stickyWeight;
+     }
+ }
+ 
+ void ConstrainedMajorizationLayout::majorize(
+-        valarray<double> const & Dij, GradientProjection* gp, 
++        valarray<double> const & Dij_, GradientProjection* gp, 
+         valarray<double>& coords,
+         valarray<double> const & startCoords)
+ {
+@@ -186,9 +186,9 @@ void ConstrainedMajorizationLayout::majorize(
+             if (j == i) continue;
+             dist_ij = euclidean_distance(i, j);
+             /* skip zero distances */
+-            if (dist_ij > 1e-30 && Dij[i*n+j] > 1e-30 && Dij[i*n+j] < 1e10) {
++            if (dist_ij > 1e-30 && Dij_[i*n+j] > 1e-30 && Dij_[i*n+j] < 1e10) {
+                 /* calculate L_ij := w_{ij}*d_{ij}/dist_{ij} */
+-                L_ij = 1.0 / (dist_ij * Dij[i*n+j]);
++                L_ij = 1.0 / (dist_ij * Dij_[i*n+j]);
+                 degree -= L_ij;
+                 b[i] += L_ij * coords[j];
+             }
+@@ -212,7 +212,7 @@ void ConstrainedMajorizationLayout::majorize(
+     moveBoundingBoxes();
+ }
+ void ConstrainedMajorizationLayout::newton(
+-        valarray<double> const & Dij, GradientProjection* gp, 
++        valarray<double> const & Dij_, GradientProjection* gp, 
+         valarray<double>& coords,
+         valarray<double> const & startCoords)
+ {
+@@ -226,7 +226,7 @@ void ConstrainedMajorizationLayout::newton(
+         double Aii = 0;
+         for (unsigned j = 0; j < n; j++) {
+             if (j == i) continue;
+-            double d = Dij[i*n+j];
++            double d = Dij_[i*n+j];
+             double l = euclidean_distance(i,j);
+             double dx = coords[i]-coords[j];
+             double dy2 = l*l - dx*dx;
+@@ -278,11 +278,11 @@ void ConstrainedMajorizationLayout::newton(
+             denominator+=r*x[i];
+         }
+         double stepsize=numerator/(2*denominator);
+-        double oldstress=compute_stress(Dij);
++        double oldstress=compute_stress(Dij_);
+         valarray<double> oldcoords=coords;
+         while(stepsize>0.00001) {
+             coords=oldcoords-stepsize*x;
+-            double stress=compute_stress(Dij);
++            double stress=compute_stress(Dij_);
+                 printf("  stress=%f, stepsize=%f\n",stress,stepsize);
+             if(oldstress>=stress) {
+                 break;
+@@ -294,11 +294,11 @@ void ConstrainedMajorizationLayout::newton(
+     moveBoundingBoxes();
+ }
+ inline double ConstrainedMajorizationLayout
+-::compute_stress(valarray<double> const &Dij) {
++::compute_stress(valarray<double> const &Dij_) {
+     double sum = 0, d, diff;
+     for (unsigned i = 1; i < n; i++) {
+         for (unsigned j = 0; j < i; j++) {
+-            d = Dij[i*n+j];
++            d = Dij_[i*n+j];
+             if(!std::isinf(d)&&d!=numeric_limits<double>::max()) {
+                 diff = d - euclidean_distance(i,j);
+                 if(d>80&&diff<0) continue;
+@@ -348,14 +348,14 @@ void ConstrainedMajorizationLayout::run(bool x, bool y) {
+                 for(vector<Lock>::iterator l=preIteration->locks.begin();
+                         l!=preIteration->locks.end();l++) {
+                     unsigned id=l->getID();
+-                    double x=l->pos(HORIZONTAL), y=l->pos(VERTICAL);
+-                    X[id]=x;
+-                    Y[id]=y;
++                    double lockX=l->pos(HORIZONTAL), lockY=l->pos(VERTICAL);
++                    X[id]=lockX;
++                    Y[id]=lockY;
+                     if(stickyNodes) {
+-                        startX[id]=x;
+-                        startY[id]=y;
++                        startX[id]=lockX;
++                        startY[id]=lockY;
+                     }
+-                    boundingBoxes[id]->moveCentre(x,y);
++                    boundingBoxes[id]->moveCentre(lockX,lockY);
+                     if(constrainedLayout) {
+                         gpX->fixPos(id,X[id]); 
+                         gpY->fixPos(id,Y[id]);
+@@ -426,14 +426,14 @@ void ConstrainedMajorizationLayout::runOnce(bool x, bool y) {
+                 for(vector<Lock>::iterator l=preIteration->locks.begin();
+                         l!=preIteration->locks.end();l++) {
+                     unsigned id=l->getID();
+-                    double x=l->pos(HORIZONTAL), y=l->pos(VERTICAL);
+-                    X[id]=x;
++                    double lockX=l->pos(HORIZONTAL), lockY=l->pos(VERTICAL);
++                    X[id]=lockX;
+                     Y[id]=y;
+                     if(stickyNodes) {
+-                        startX[id]=x;
++                        startX[id]=lockX;
+                         startY[id]=y;
+                     }
+-                    boundingBoxes[id]->moveCentre(x,y);
++                    boundingBoxes[id]->moveCentre(lockX,lockY);
+                     if(constrainedLayout) {
+                         gpX->fixPos(id,X[id]); 
+                         gpY->fixPos(id,Y[id]);
+@@ -539,19 +539,19 @@ void ConstrainedMajorizationLayout::straighten(vector<straightener::Edge*>& sedg
+     }
+     //std::cout << (dim==HORIZONTAL?"X":"Y") << " snodes.size "<<snodes.size()<< " n="<<n<<std::endl;
+     //std::cout << "Generated "<<linearConstraints.size()<< " linear constraints"<<std::endl;
+-    SparseMap Q(snodes.size());
++    SparseMap QMap(snodes.size());
+     for(straightener::LinearConstraints::iterator i=linearConstraints.begin();
+            i!= linearConstraints.end();i++) {
+         straightener::LinearConstraint* c=*i;
+-        Q(c->u,c->u)+=c->w*c->duu;
+-        Q(c->u,c->v)+=c->w*c->duv;
+-        Q(c->u,c->b)+=c->w*c->dub;
+-        Q(c->v,c->u)+=c->w*c->duv;
+-        Q(c->v,c->v)+=c->w*c->dvv;
+-        Q(c->v,c->b)+=c->w*c->dvb;
+-        Q(c->b,c->b)+=c->w*c->dbb;
+-        Q(c->b,c->u)+=c->w*c->dub;
+-        Q(c->b,c->v)+=c->w*c->dvb;
++        QMap(c->u,c->u)+=c->w*c->duu;
++        QMap(c->u,c->v)+=c->w*c->duv;
++        QMap(c->u,c->b)+=c->w*c->dub;
++        QMap(c->v,c->u)+=c->w*c->duv;
++        QMap(c->v,c->v)+=c->w*c->dvv;
++        QMap(c->v,c->b)+=c->w*c->dvb;
++        QMap(c->b,c->b)+=c->w*c->dbb;
++        QMap(c->b,c->u)+=c->w*c->dub;
++        QMap(c->b,c->v)+=c->w*c->dvb;
+     }
+     double boundaryWeight = 0.0001;
+     for(unsigned i=0;i<sclusters.size();i++) {
+@@ -560,14 +560,14 @@ void ConstrainedMajorizationLayout::straighten(vector<straightener::Edge*>& sedg
+         straightener::Cluster* c = sclusters[i];
+         for(unsigned j=0;j<c->boundary.size();j++) {
+             straightener::Edge* e = c->boundary[j];
+-            Q(e->startNode,e->endNode)+=boundaryWeight;
+-            Q(e->endNode,e->startNode)+=boundaryWeight;
+-            Q(e->startNode,e->startNode)-=boundaryWeight;
+-            Q(e->endNode,e->endNode)-=boundaryWeight;
++            QMap(e->startNode,e->endNode)+=boundaryWeight;
++            QMap(e->endNode,e->startNode)+=boundaryWeight;
++            QMap(e->startNode,e->startNode)-=boundaryWeight;
++            QMap(e->endNode,e->endNode)-=boundaryWeight;
+         }
+     }
+     constrainedLayout = true;
+-    SparseMatrix sparseQ(Q);
++    SparseMatrix sparseQ(QMap);
+     gp->straighten(&sparseQ,cs,snodes);
+     //return;
+     majorize(Dij,gp,*coords,*startCoords);
+diff --git a/cola/libcola/cola.h b/cola/libcola/cola.h
+index 40043cdb..00cf7e92 100644
+--- a/cola/libcola/cola.h
++++ b/cola/libcola/cola.h
+@@ -85,7 +85,7 @@ public:
+      * @param[in] X   The node's fixed position in the x-dimension.
+      * @param[in] Y   The node's fixed position in the y-dimension.
+      */
+-    Lock(unsigned id, double X, double Y) : id(id), x(X), y(Y) {
++    Lock(unsigned id_, double X, double Y) : id(id_), x(X), y(Y) {
+     }
+     unsigned getID() const {
+         return id;
+@@ -119,8 +119,8 @@ public:
+      * @param[in] w   The width value for the node's new bounding box.
+      * @param[in] h   The height value for the node's new bounding box.
+      */
+-    Resize(unsigned id, double x, double y, double w, double h)
+-        : id(id), target(x,x+w,y,y+h) {}
++    Resize(unsigned id_, double x_, double y_, double w, double h)
++        : id(id_), target(x_,x_+w,y_,y_+h) {}
+     unsigned getID() const {
+         return id;
+     }
+@@ -177,14 +177,14 @@ public:
+      *                     for their bounding rects to be resized to.
+      */
+     PreIteration(
+-            Locks& locks=__locksNotUsed,
+-            Resizes& resizes=__resizesNotUsed) 
+-        : locks(locks)
+-        , resizes(resizes) 
++            Locks& locks_=__locksNotUsed,
++            Resizes& resizes_=__resizesNotUsed) 
++        : locks(locks_)
++        , resizes(resizes_) 
+         , changed(true) {}
+-    PreIteration(Resizes& resizes) 
++    PreIteration(Resizes& resizes_) 
+         : locks(__locksNotUsed)
+-        , resizes(resizes)
++        , resizes(resizes_)
+         , changed(true) {}
+ 
+ // To prevent C++ objects from being destroyed in garbage collected languages
+@@ -216,9 +216,9 @@ private:
+ class TestConvergence {
+ public:
+     double old_stress;
+-    TestConvergence(const double tol = 1e-4, const unsigned maxiterations = 100)
++    TestConvergence(const double tol = 1e-4, const unsigned maxiterations_ = 100)
+         : tolerance(tol),
+-          maxiterations(maxiterations)
++          maxiterations(maxiterations_)
+     { reset(); }
+     virtual ~TestConvergence() {}
+ 
+@@ -303,16 +303,16 @@ public:
+      *
+      * @param[in] ccs  The compound constraints.
+      */
+-    void setConstraints(cola::CompoundConstraints* ccs) {
++    void setConstraints(cola::CompoundConstraints* ccs_) {
+         constrainedLayout = true;
+-        this->ccs=ccs;
++        this->ccs=ccs_;
+     }
+ 
+-    void setConstraintsVector(cola::CompoundConstraints& ccs) {
++    void setConstraintsVector(cola::CompoundConstraints& ccs_) {
+         constrainedLayout = true;
+         cola::CompoundConstraints *ccsp = new cola::CompoundConstraints;
+-        for (size_t i = 0; i < ccs.size(); ++i) {
+-            ccsp->push_back(ccs.at(i));
++        for (size_t i = 0; i < ccs_.size(); ++i) {
++            ccsp->push_back(ccs_.at(i));
+         }
+         this->ccs=ccsp;
+     }
+@@ -333,10 +333,10 @@ public:
+      *                           unsatisfiable constraints in the y-dimension.
+      */
+     void setUnsatisfiableConstraintInfo(
+-            UnsatisfiableConstraintInfos *unsatisfiableX,
+-            UnsatisfiableConstraintInfos *unsatisfiableY) {
+-        this->unsatisfiableX = unsatisfiableX;
+-        this->unsatisfiableY = unsatisfiableY;
++            UnsatisfiableConstraintInfos *unsatisfiableX_,
++            UnsatisfiableConstraintInfos *unsatisfiableY_) {
++        this->unsatisfiableX = unsatisfiableX_;
++        this->unsatisfiableY = unsatisfiableY_;
+     }
+     /**
+      * Sticky nodes causes nodes to spring back to (startX,startY) when 
+@@ -349,15 +349,15 @@ public:
+     /**
+      * Scaling speeds up the solver by conditioning the quadratic terms matrix.
+      */
+-    void setScaling(bool scaling) {
+-        this->scaling=scaling;
++    void setScaling(bool scaling_) {
++        this->scaling=scaling_;
+     }
+     /**
+      * Says that the Mosek optimisation library should be used to solve the 
+      * quadratic programs rather than the libvpsc solver.
+      */
+-    void setExternalSolver(bool externalSolver) {
+-        this->externalSolver=externalSolver;
++    void setExternalSolver(bool externalSolver_) {
++        this->externalSolver=externalSolver_;
+     }
+     /**
+      * At each iteration of layout, generate constraints to avoid overlaps.
+@@ -382,18 +382,18 @@ public:
+      * try to straighten existing bends potBendWeight controls how much we try
+      * to keep straight edges straight
+      */
+-    void setStraightenEdges(std::vector<straightener::Edge*>* straightenEdges, 
+-            double bendWeight = 0.01, double potBendWeight = 0.1,
+-            bool xSkipping = true) {
+-        for(std::vector<straightener::Edge*>::const_iterator e=straightenEdges->begin();
+-                e!=straightenEdges->end();e++) {
++    void setStraightenEdges(std::vector<straightener::Edge*>* straightenEdges_, 
++            double bendWeight_ = 0.01, double potBendWeight_ = 0.1,
++            bool xSkipping_ = true) {
++        for(std::vector<straightener::Edge*>::const_iterator e=straightenEdges_->begin();
++                e!=straightenEdges_->end();e++) {
+             (*e)->rerouteAround(boundingBoxes);
+         }
+         constrainedLayout = true;
+-        this->xSkipping = xSkipping;
+-        this->straightenEdges = straightenEdges;
+-        this->bendWeight = bendWeight;
+-        this->potBendWeight = potBendWeight;
++        this->xSkipping = xSkipping_;
++        this->straightenEdges = straightenEdges_;
++        this->bendWeight = bendWeight_;
++        this->potBendWeight = potBendWeight_;
+     }
+     /** 
+      * Update position of bounding boxes.
+@@ -687,7 +687,7 @@ public:
+      *
+      * @param[in] ccs  The compound constraints.
+      */
+-    void setConstraints(const cola::CompoundConstraints& ccs);
++    void setConstraints(const cola::CompoundConstraints& ccs_);
+ 
+     /**
+      * @brief  Specifies whether non-overlap constraints should be
+@@ -722,7 +722,7 @@ public:
+     void setTopology(TopologyAddonInterface *topology); 
+     TopologyAddonInterface *getTopology(void);
+     
+-    void setDesiredPositions(DesiredPositions *desiredPositions);
++    void setDesiredPositions(DesiredPositions *desiredPositions_);
+ 
+     /**
+      * @brief  Specifies an optional hierarchy for clustering nodes.
+@@ -889,7 +889,7 @@ private:
+             vpsc::Variables (&vars)[2], unsigned int& priority, 
+             cola::NonOverlapConstraints *noc, Cluster *cluster, 
+             cola::CompoundConstraints& idleConstraints);
+-    std::vector<double> offsetDir(double minD);
++    std::vector<double> offsetDir(double minDist);
+ 
+     void computeNeighbours(std::vector<Edge> es);
+     std::vector<std::vector<unsigned> > neighbours;

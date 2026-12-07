@@ -1,0 +1,202 @@
+diff --git a/cola/libdialect/faces.cpp b/cola/libdialect/faces.cpp
+index 1a9dcc1b..e8293e20 100644
+--- a/cola/libdialect/faces.cpp
++++ b/cola/libdialect/faces.cpp
+@@ -437,7 +437,11 @@ size_t Face::findIndexOfFirstBend(void) {
+     }
+     // If we reach this point, we didn't find a bend. This should never happen, since every
+     // Face should have at least one bend.
+-    COLA_ASSERT(false);
++#ifndef FirstBend_UNREACHABLE
++#include <stdexcept>
++#define FirstBend_UNREACHABLE(MSG) do { COLA_ASSERT(false && MSG); throw std::logic_error(MSG); } while(0)
++#endif
++    FirstBend_UNREACHABLE("findIndexOfFirstBend: no bend found in face");
+ }
+ 
+ Sides Face::getRelevantSidesForPlacement(TreePlacement_SP tp) const {
+@@ -484,8 +488,7 @@ ProjSeq_SP Face::computeCollateralProjSeq(TreePlacement_SP tp, double padding) {
+     ProjSeq_SP ps = std::make_shared<ProjSeq>();
+     Sides sides = getRelevantSidesForPlacement(tp);
+     // Sanity check: should be exactly one or two relevant Sides:
+-    size_t n = sides.size();
+-    COLA_ASSERT(n == 1 || n == 2);
++    COLA_ASSERT(sides.size() == 1 || sides.size() == 2);
+     // Now simply extend the ProjSeq for each Side, and return the result.
+     for (Side_SP S : sides) *ps += *(S->computeCollateralProjSeq(tp, padding));
+     return ps;
+diff --git a/cola/libdialect/graphs.cpp b/cola/libdialect/graphs.cpp
+index ad575034..8c0fe61d 100644
+--- a/cola/libdialect/graphs.cpp
++++ b/cola/libdialect/graphs.cpp
+@@ -111,8 +111,11 @@ LineSegment_SP BoundingBox::buildSideSegment(CardinalDir side) const {
+     case CardinalDir::NORTH:
+         return std::make_shared<LineSegment>(Point(x, y), Point(X, y));
+     default:
+-        COLA_ASSERT(false);
+-
++#ifndef buildSideSegment_DEFAULT_ERR
++#include <stdexcept>
++#define buildSideSegment_DEFAULT_ERR(MSG) do { COLA_ASSERT(false && MSG); throw std::logic_error(MSG); } while(0)
++#endif
++        buildSideSegment_DEFAULT_ERR("BoundingBox::buildSideSegment: invalid CardinalDir");
+     }
+ }
+ 
+diff --git a/cola/libdialect/ortho.cpp b/cola/libdialect/ortho.cpp
+index e3f9ac7b..b62cf9c4 100644
+--- a/cola/libdialect/ortho.cpp
++++ b/cola/libdialect/ortho.cpp
+@@ -48,6 +48,10 @@ using std::min;
+ using vpsc::Dim;
+ using Avoid::Point;
+ 
++// Provide an unreachable macro (assert + throw) so non-void functions always end in a return.
++#ifndef COLA_UNREACHABLE
++#define COLA_UNREACHABLE(MSG) do { COLA_ASSERT(false && MSG); throw std::logic_error(MSG); } while(0)
++#endif
+ 
+ CompassDir Compass::compassDirection(Avoid::Point p0, Avoid::Point p1) {
+     double dx = p1.x - p0.x,
+@@ -116,9 +120,10 @@ PlaneMap Compass::getRotationFunction(CardinalDir fromDir, CardinalDir toDir) {
+     case 3:
+         return [](const Point &p)->Point{return Point(p.y, -p.x);};
+     default:
+-        // Cannot happen.
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("Compass::getRotationFunction: invalid rotation index");
+     }
++    // Satisfy compiler (unreachable).
++    COLA_UNREACHABLE("Compass::getRotationFunction: fell through switch");
+ }
+ 
+ InplacePlaneMap Compass::getInplaceRotationFunction(CardinalDir fromDir, CardinalDir toDir) {
+@@ -136,9 +141,10 @@ InplacePlaneMap Compass::getInplaceRotationFunction(CardinalDir fromDir, Cardina
+     case 3:
+         return [](Point &p)->void{double t = p.x; p.x = p.y; p.y = -t;};
+     default:
+-        // Cannot happen.
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("Compass::getInplaceRotationFunction: invalid rotation index");
+     }
++    // Satisfy compiler (unreachable).
++    COLA_UNREACHABLE("Compass::getInplaceRotationFunction: fell through switch");
+ }
+ 
+ Point Compass::vectorSigns(CompassDir d) {
+@@ -152,8 +158,10 @@ Point Compass::vectorSigns(CompassDir d) {
+     case CompassDir::NORTH: return Point( 0, -1);
+     case CompassDir::NE:    return Point( 1, -1);
+     default:
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("Compass::vectorSigns: invalid CompassDir");
+     }
++    // Satisfy compiler (unreachable).
++    COLA_UNREACHABLE("Compass::vectorSigns: fell through switch");
+ }
+ 
+ const CardinalDirs Compass::cwCards{
+@@ -252,8 +260,10 @@ std::string Compass::dirToString(CompassDir d) {
+     case CompassDir::NW: return "NW";
+     case CompassDir::NE: return "NE";
+     default :
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("Compass::dirToString: invalid CompassDir");
+     }
++    // Satisfy compiler (unreachable).
++    COLA_UNREACHABLE("Compass::dirToString: fell through switch");
+ }
+ 
+ std::string Compass::cardToString(CardinalDir d) {
+@@ -263,8 +273,10 @@ std::string Compass::cardToString(CardinalDir d) {
+     case CardinalDir::WEST: return "WEST";
+     case CardinalDir::NORTH: return "NORTH";
+     default:
+-        COLA_ASSERT(false);
++        COLA_UNREACHABLE("Compass::cardToString: invalid CardinalDir");
+     }
++    // Satisfy compiler (unreachable).
++    COLA_UNREACHABLE("Compass::cardToString: fell through switch");
+ }
+ 
+ const double LineSegment::EPSILON = 0.1;
+diff --git a/cola/libtopology/orthogonal_topology.cpp b/cola/libtopology/orthogonal_topology.cpp
+index fb130029..03b59439 100644
+--- a/cola/libtopology/orthogonal_topology.cpp
++++ b/cola/libtopology/orthogonal_topology.cpp
+@@ -642,9 +642,9 @@ static void processLayoutConstraintEvent(LayoutScanlineNodeSet& scanline,
+             r->firstAbove = v->firstAbove;
+         }
+ 
+-        size_t result;
+-        result = scanline.erase(v);
+-        COLA_ASSERT(result == 1);
++        const size_t erased = scanline.erase(v);
++        COLA_ASSERT(erased == 1);
++        COLA_UNUSED(erased);
+         delete v;
+     }
+ 
+diff --git a/cola/libvpsc/assertions.h b/cola/libvpsc/assertions.h
+index f1970690..1bf7fc5e 100644
+--- a/cola/libvpsc/assertions.h
++++ b/cola/libvpsc/assertions.h
+@@ -21,6 +21,8 @@
+ #ifndef VPSC_ASSERTIONS_H
+ #define VPSC_ASSERTIONS_H
+ 
++#define COLA_UNUSED(expr) do { (void)(expr); } while (0)
++
+ #ifdef NDEBUG 
+ 
+   #define COLA_ASSERT(expr)  static_cast<void>(0)
+diff --git a/cola/libvpsc/rectangle.cpp b/cola/libvpsc/rectangle.cpp
+index 4b07f4a6..de608943 100644
+--- a/cola/libvpsc/rectangle.cpp
++++ b/cola/libvpsc/rectangle.cpp
+@@ -270,7 +270,6 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
+                 }
+             }
+         } else {
+-            size_t result;
+             // Close event
+             if(useNeighbourLists) {
+                 for(NodeSet::iterator i=v->leftNeighbours->begin();
+@@ -279,18 +278,20 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
+                     Node *u=*i;
+                     double sep = (v->r->width()+u->r->width())/2.0;
+                     cs.push_back(new Constraint(u->v,v->v,sep));
+-                    result=u->rightNeighbours->erase(v);
+-                    COLA_ASSERT(result==1);
++                    const size_t erased = u->rightNeighbours->erase(v);
++                    COLA_ASSERT(erased==1);
++                    COLA_UNUSED(erased);
+                 }
+-                
++
+                 for(NodeSet::iterator i=v->rightNeighbours->begin();
+                     i!=v->rightNeighbours->end();i++
+                 ) {
+                     Node *u=*i;
+                     double sep = (v->r->width()+u->r->width())/2.0;
+                     cs.push_back(new Constraint(v->v,u->v,sep));
+-                    result=u->leftNeighbours->erase(v);
+-                    COLA_ASSERT(result==1);
++                    const size_t erased = u->leftNeighbours->erase(v);
++                    COLA_ASSERT(erased==1);
++                    COLA_UNUSED(erased);
+                 }
+             } else {
+                 Node *l=v->firstAbove, *r=v->firstBelow;
+@@ -305,8 +306,9 @@ void generateXConstraints(const Rectangles& rs, const Variables& vars,
+                     r->firstAbove=v->firstAbove;
+                 }
+             }
+-            result=scanline.erase(v);
+-            COLA_ASSERT(result==1);
++            const size_t erased2 = scanline.erase(v);
++            COLA_ASSERT(erased2==1);
++            COLA_UNUSED(erased2);
+             delete v;
+         }
+         delete e;
