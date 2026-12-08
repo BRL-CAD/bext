@@ -1,0 +1,131 @@
+diff --git a/icu4c/source/common/unicode/localpointer.h b/icu4c/source/common/unicode/localpointer.h
+index 9c891bf3..700909d0 100644
+--- a/icu4c/source/common/unicode/localpointer.h
++++ b/icu4c/source/common/unicode/localpointer.h
+@@ -548,60 +548,46 @@ class LocalArray : public LocalPointerBase<T> {
+  * @stable ICU 4.4
+  */
+ #define U_DEFINE_LOCAL_OPEN_POINTER(LocalPointerClassName, Type, closeFunction) \
+-    using LocalPointerClassName = internal::LocalOpenPointer<Type, closeFunction>
+-
+-#ifndef U_IN_DOXYGEN
+-namespace internal {
+-/**
+- * Implementation, do not use directly: use U_DEFINE_LOCAL_OPEN_POINTER.
+- *
+- * @see U_DEFINE_LOCAL_OPEN_POINTER
+- * @internal
+- */
+-template <typename Type, auto closeFunction>
+-class LocalOpenPointer : public LocalPointerBase<Type> {
+-    using LocalPointerBase<Type>::ptr;
+-public:
+-    using LocalPointerBase<Type>::operator*;
+-    using LocalPointerBase<Type>::operator->;
+-    explicit LocalOpenPointer(Type *p=nullptr) : LocalPointerBase<Type>(p) {}
+-    LocalOpenPointer(LocalOpenPointer &&src) noexcept
+-            : LocalPointerBase<Type>(src.ptr) {
+-        src.ptr=nullptr;
+-    }
+-    /* TODO: Be agnostic of the deleter function signature from the user-provided std::unique_ptr? */
+-    explicit LocalOpenPointer(std::unique_ptr<Type, decltype(closeFunction)> &&p)
+-            : LocalPointerBase<Type>(p.release()) {}
+-    ~LocalOpenPointer() { if (ptr != nullptr) { closeFunction(ptr); } }
+-    LocalOpenPointer &operator=(LocalOpenPointer &&src) noexcept {
+-        if (ptr != nullptr) { closeFunction(ptr); }
+-        LocalPointerBase<Type>::ptr=src.ptr;
+-        src.ptr=nullptr;
+-        return *this;
+-    }
+-    /* TODO: Be agnostic of the deleter function signature from the user-provided std::unique_ptr? */
+-    LocalOpenPointer &operator=(std::unique_ptr<Type, decltype(closeFunction)> &&p) {
+-        adoptInstead(p.release());
+-        return *this;
+-    }
+-    void swap(LocalOpenPointer &other) noexcept {
+-        Type *temp=LocalPointerBase<Type>::ptr;
+-        LocalPointerBase<Type>::ptr=other.ptr;
+-        other.ptr=temp;
+-    }
+-    friend inline void swap(LocalOpenPointer &p1, LocalOpenPointer &p2) noexcept {
+-        p1.swap(p2);
++    class LocalPointerClassName : public LocalPointerBase<Type> { \
++    public: \
++        using LocalPointerBase<Type>::operator*; \
++        using LocalPointerBase<Type>::operator->; \
++        explicit LocalPointerClassName(Type *p=nullptr) : LocalPointerBase<Type>(p) {} \
++        LocalPointerClassName(LocalPointerClassName &&src) noexcept \
++                : LocalPointerBase<Type>(src.ptr) { \
++            src.ptr=nullptr; \
++        } \
++        /* TODO: Be agnostic of the deleter function signature from the user-provided std::unique_ptr? */ \
++        explicit LocalPointerClassName(std::unique_ptr<Type, decltype(&closeFunction)> &&p) \
++                : LocalPointerBase<Type>(p.release()) {} \
++        ~LocalPointerClassName() { if (ptr != nullptr) { closeFunction(ptr); } } \
++        LocalPointerClassName &operator=(LocalPointerClassName &&src) noexcept { \
++            if (ptr != nullptr) { closeFunction(ptr); } \
++            LocalPointerBase<Type>::ptr=src.ptr; \
++            src.ptr=nullptr; \
++            return *this; \
++        } \
++        /* TODO: Be agnostic of the deleter function signature from the user-provided std::unique_ptr? */ \
++        LocalPointerClassName &operator=(std::unique_ptr<Type, decltype(&closeFunction)> &&p) { \
++            adoptInstead(p.release()); \
++            return *this; \
++        } \
++        void swap(LocalPointerClassName &other) noexcept { \
++            Type *temp=LocalPointerBase<Type>::ptr; \
++            LocalPointerBase<Type>::ptr=other.ptr; \
++            other.ptr=temp; \
++        } \
++        friend inline void swap(LocalPointerClassName &p1, LocalPointerClassName &p2) noexcept { \
++            p1.swap(p2); \
++        } \
++        void adoptInstead(Type *p) { \
++            if (ptr != nullptr) { closeFunction(ptr); } \
++            ptr=p; \
++        } \
++        operator std::unique_ptr<Type, decltype(&closeFunction)> () && { \
++            return std::unique_ptr<Type, decltype(&closeFunction)>(LocalPointerBase<Type>::orphan(), closeFunction); \
++        } \
+     }
+-    void adoptInstead(Type *p) {
+-        if (ptr != nullptr) { closeFunction(ptr); }
+-        ptr=p;
+-    }
+-    operator std::unique_ptr<Type, decltype(closeFunction)> () && {
+-        return std::unique_ptr<Type, decltype(closeFunction)>(LocalPointerBase<Type>::orphan(), closeFunction);
+-    }
+-};
+-}  // namespace internal
+-#endif
+ 
+ U_NAMESPACE_END
+ 
+diff --git a/icu4c/source/tools/pkgdata/pkgdata.cpp b/icu4c/source/tools/pkgdata/pkgdata.cpp
+index 03e6469a..0a7dd4da 100644
+--- a/icu4c/source/tools/pkgdata/pkgdata.cpp
++++ b/icu4c/source/tools/pkgdata/pkgdata.cpp
+@@ -60,9 +60,11 @@ U_CDECL_BEGIN
+ U_CDECL_END
+ 
+ #if U_HAVE_POPEN
+-U_NAMESPACE_BEGIN
++
++using icu::LocalPointerBase;
++
+ U_DEFINE_LOCAL_OPEN_POINTER(LocalPipeFilePointer, FILE, pclose);
+-U_NAMESPACE_END
++
+ #endif
+ 
+ using icu::LocalMemory;
+@@ -2182,7 +2184,7 @@ static void loadLists(UPKGOptions *o, UErrorCode *status)
+ static UBool getPkgDataPath(const char *cmd, UBool verbose, char *buf, size_t items) {
+     icu::CharString cmdBuf;
+     UErrorCode status = U_ZERO_ERROR;
+-    icu::LocalPipeFilePointer p;
++    LocalPipeFilePointer p;
+     size_t n;
+ 
+     cmdBuf.append(cmd, status);

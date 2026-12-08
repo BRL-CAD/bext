@@ -61,11 +61,10 @@ if (ENABLE_EMBREE)
   endif (USE_OSPRAY AND TARGET ISPC_BLD)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/embree/LICENSE.txt
-    ${DOC_LICENSE_DIR}/embree.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/embree/LICENSE.txt"
+    "${DOC_LICENSE_DIR}/embree.txt"
+    NAME "Embree")
 
 endif (ENABLE_EMBREE)
 

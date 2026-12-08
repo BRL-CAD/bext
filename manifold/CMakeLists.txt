@@ -52,11 +52,10 @@ if (ENABLE_MANIFOLD)
   TargetInstallDeps(MANIFOLD MANIFOLD_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/manifold/LICENSE
-    ${DOC_LICENSE_DIR}/manifold.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/manifold/LICENSE"
+    "${DOC_LICENSE_DIR}/manifold.txt"
+    NAME "Manifold")
 
 endif (ENABLE_MANIFOLD)
 

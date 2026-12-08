@@ -294,6 +294,9 @@ if (ENABLE_QT)
   execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf ${DOC_LICENSE_DIR}/qtsvg)
   file(COPY qt/qtsvg/LICENSES DESTINATION ${DOC_LICENSE_DIR}/)
   file(RENAME ${DOC_LICENSE_DIR}/LICENSES ${DOC_LICENSE_DIR}/qtsvg)
+  bext_install_modification_notice(
+    "${DOC_LICENSE_DIR}/qt-modifications.txt"
+    NAME "Qt Base and Qt SVG")
 
 endif (ENABLE_QT)
 

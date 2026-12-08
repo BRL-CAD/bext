@@ -72,7 +72,6 @@
 [submodule "stepcode/stepcode"]
 	path = stepcode/stepcode
 	url = https://github.com/BRL-CAD/stepcode
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "sqlite3/sqlite3"]
@@ -93,7 +92,6 @@
 [submodule "assetimport/assimp"]
 	path = assetimport/assimp
 	url = https://github.com/BRL-CAD/assimp
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "opencv/opencv"]
@@ -109,7 +107,6 @@
 [submodule "openvdb/openvdb"]
 	path = openvdb/openvdb
 	url = https://github.com/BRL-CAD/openvdb
-	branch = master
 	ignore = dirty
         shallow = true
 [submodule "osmesa/osmesa"]
@@ -120,13 +117,11 @@
 [submodule "tk/tk"]
 	path = tk/tk
 	url = https://github.com/BRL-CAD/tk
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "itk/itk"]
 	path = itk/itk
 	url = https://github.com/BRL-CAD/itk
-	branch = main
 	ignore = dirty
         shallow = true
 [submodule "iwidgets/iwidgets"]
@@ -152,73 +147,61 @@
 [submodule "flexbison/flex"]
 	path = flexbison/flex
 	url = https://github.com/BRL-CAD/flex
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "flexbison/winflexbison"]
 	path = flexbison/winflexbison
 	url = https://github.com/BRL-CAD/winflexbison
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "minizip-ng/minizip-ng"]
 	path = minizip-ng/minizip-ng
 	url = https://github.com/BRL-CAD/minizip-ng
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "lz4/lz4"]
 	path = lz4/lz4
 	url = https://github.com/BRL-CAD/lz4
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "deflate/libdeflate"]
 	path = deflate/libdeflate
 	url = https://github.com/BRL-CAD/libdeflate
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "fmt/fmt"]
 	path = fmt/fmt
 	url = https://github.com/BRL-CAD/fmt
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "yaml-cpp/yaml-cpp"]
 	path = yaml-cpp/yaml-cpp
 	url = https://github.com/BRL-CAD/yaml-cpp
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "pystring/pystring"]
 	path = pystring/pystring
 	url = https://github.com/BRL-CAD/pystring
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "expat/libexpat"]
 	path = expat/libexpat
 	url = https://github.com/BRL-CAD/libexpat
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "pugixml/pugixml"]
 	path = pugixml/pugixml
 	url = https://github.com/BRL-CAD/pugixml
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "xerces-c/xerces-c"]
 	path = xerces-c/xerces-c
 	url = https://github.com/BRL-CAD/xerces-c
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "icu/icu"]
 	path = icu/icu
 	url = https://github.com/BRL-CAD/icu
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "jpeg/libjpeg-turbo"]
@@ -239,61 +222,51 @@
 [submodule "llvm/llvm-project"]
 	path = llvm/llvm-project
 	url = https://github.com/BRL-CAD/llvm-project
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "zstd/zstd"]
 	path = zstd/zstd
 	url = https://github.com/BRL-CAD/zstd
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "openexr/openexr"]
 	path = openexr/openexr
 	url = https://github.com/BRL-CAD/openexr
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "opencolorio/OpenColorIO"]
 	path = opencolorio/OpenColorIO
 	url = https://github.com/BRL-CAD/OpenColorIO
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "openimageio/oiio"]
 	path = openimageio/oiio
 	url = https://github.com/BRL-CAD/oiio
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "osl/OpenShadingLanguage"]
 	path = osl/OpenShadingLanguage
 	url = https://github.com/BRL-CAD/OpenShadingLanguage
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "embree/embree"]
 	path = embree/embree
 	url = https://github.com/BRL-CAD/embree
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "rkcommon/rkcommon"]
 	path = rkcommon/rkcommon
 	url = https://github.com/BRL-CAD/rkcommon
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "ispc/ispc"]
 	path = ispc/ispc
 	url = https://github.com/BRL-CAD/ispc
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "ospray/ospray"]
 	path = ospray/ospray
 	url = https://github.com/BRL-CAD/ospray
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "ncurses/ncurses"]
@@ -304,7 +277,6 @@
 [submodule "tcl/tcl"]
 	path = tcl/tcl
 	url = https://github.com/BRL-CAD/tcl.git
-	branch = RELEASE
 	ignore = dirty
         shallow = true
 [submodule "manifold/manifold"]
@@ -345,7 +317,6 @@
 [submodule "bullet/bullet3"]
 	path = bullet/bullet3
 	url = https://github.com/BRL-CAD/bullet3.git
-	branch = RELEASE
         ignore = dirty
         shallow = true
 [submodule "oidn/oidn"]

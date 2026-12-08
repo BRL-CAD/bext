@@ -66,11 +66,10 @@ if (ENABLE_BULLET)
   TargetInstallDeps(BULLET BULLET_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/bullet3/LICENSE.txt
-    ${DOC_LICENSE_DIR}/bullet.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/bullet3/LICENSE.txt"
+    "${DOC_LICENSE_DIR}/bullet.txt"
+    NAME "Bullet")
 
 endif (ENABLE_BULLET)
 

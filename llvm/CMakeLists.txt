@@ -193,11 +193,10 @@ if (ENABLE_LLVM)
   TargetInstallDeps(LLVM LLVM_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/LICENSE.TXT
-    ${DOC_LICENSE_DIR}/LLVM.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/llvm-project/llvm/LICENSE.TXT"
+    "${DOC_LICENSE_DIR}/LLVM.txt"
+    NAME "LLVM")
 
 endif (ENABLE_LLVM)
 

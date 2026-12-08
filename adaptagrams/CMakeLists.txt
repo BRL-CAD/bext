@@ -57,11 +57,10 @@ if (ENABLE_ADAPTAGRAMS)
 
   TargetInstallDeps(ADAPTAGRAMS ADAPTAGRAMS_DEPENDS)
 
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/adaptagrams/cola/LICENSE
-    ${DOC_LICENSE_DIR}/adaptagrams.txt
-    COPYONLY
-  )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/adaptagrams/cola/LICENSE"
+    "${DOC_LICENSE_DIR}/adaptagrams.txt"
+    NAME "Adaptagrams")
 
 endif (ENABLE_ADAPTAGRAMS)
 

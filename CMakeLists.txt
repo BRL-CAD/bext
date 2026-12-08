@@ -1090,6 +1090,12 @@ add_custom_target(sbom_regress
     -P ${CMAKE_SOURCE_DIR}/CMake/TestSbom.cmake
   VERBATIM
 )
+add_custom_target(license_notice_regress
+  COMMAND ${CMAKE_COMMAND}
+    -DBEXT_SOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_SOURCE_DIR}/CMake/tests/TestLicenseNotice.cmake
+  VERBATIM
+)
 
 ###############################################################################
 # Warn the user if the settings changed in a way the indicate there is a risk

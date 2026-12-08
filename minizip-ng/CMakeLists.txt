@@ -55,11 +55,10 @@ if (ENABLE_MINIZIP_NG)
   TargetInstallDeps(MINIZIP_NG MINIZIP_NG_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng/LICENSE
-    ${DOC_LICENSE_DIR}/minizip-ng.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng/LICENSE"
+    "${DOC_LICENSE_DIR}/minizip-ng.txt"
+    NAME "minizip-ng")
 
 endif (ENABLE_MINIZIP_NG)
 

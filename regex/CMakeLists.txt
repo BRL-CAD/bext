@@ -45,11 +45,10 @@ if (ENABLE_REGEX)
   TargetInstallDeps(REGEX REGEX_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/regex/COPYRIGHT
-    ${DOC_LICENSE_DIR}/regex.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/regex/COPYRIGHT"
+    "${DOC_LICENSE_DIR}/regex.txt"
+    NAME "regex")
 
 endif (ENABLE_REGEX)
 

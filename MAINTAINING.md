@@ -34,14 +34,26 @@ Use an ordinary incremental build for development; reserve
   a `RELEASE` branch. Never move an upstream release tag to a patched commit.
 * Project-owned tools such as `strclear` and `plief` may need a tested project
   commit rather than a third-party release. Their pins still change deliberately.
-* Netpbm is an exception to the unmodified release-tag goal: bext currently
-  consumes a maintained source copy with its own CMake build. Lemon is a
-  maintained extraction of SQLite's generator sources, and regex is a
-  historical BRL-CAD source import. Treat these as maintained-source exceptions,
-  recording their source/version and local changes when updating them.
-  This is not an exhaustive list. For any other exception, explain why a tag
-  is unsuitable or unavailable and pin a tested commit. Missing tags in a
-  local, possibly shallow checkout do not prove upstream has no release tags.
+* The current source exceptions and special preservation cases are:
+  * Adaptagrams is a pruned upstream tree because the original experimental
+    directory contains an invalid symlink that prevents patch preparation.
+  * m4 is BRL-CAD's enhanced derivative of BSD m4.
+  * Netpbm is a maintained source subset with a project-provided CMake build.
+  * OSMesa is a substantially modified derivative of the Mesa 7 software
+    rasterizer.
+  * regex is a maintained Henry Spencer/BSD-derived implementation with
+    additional BSD hardening.
+  * struetype is a project-maintained substantial rework of the original
+    `stb_truetype` source.
+  * Iwidgets and Lemon are source-preservation cases rather than divergent
+    source forks. Their project-hosted Git repositories preserve sources from
+    non-Git upstreams and add build packaging.
+  * Tcl is a Git import of the vanilla upstream source-release archive, not a
+    modified-source exception.
+  * Record the source, version, and local changes for every exception. For a
+    new exception, explain why an upstream tag or reproducible release snapshot
+    is unsuitable or unavailable and pin a tested commit. Missing tags in a
+    local, possibly shallow checkout do not prove upstream has no release tags.
 * Preserve repositories and commits referenced by historical bext versions.
   Removing a dependency from current bext is supported; deleting its hosted
   repository or rewriting away referenced commits can break old checkouts.
@@ -59,15 +71,35 @@ Use an ordinary incremental build for development; reserve
 
 Choose an upstream release and review its source, optional features, and
 included third-party components. Preserve the selected commit and tag in the
-BRL-CAD fork or mirror before updating bext to refer to them. Publish
-only the intended refs; a bulk `git push --tags` can publish unrelated tags.
+BRL-CAD fork or mirror before updating bext to refer to them. These
+repositories are a hedge against upstream source loss, so preserve complete
+upstream history and tags when practical rather than retaining only the commit
+currently selected by bext. A reviewed `git push --tags` is appropriate when
+the maintenance checkout's tag namespace contains the upstream tags intended
+for the BRL-CAD copy. Inspect first if that checkout also has unrelated local
+or third-party tags.
+
 Keep inherited fork automation disabled unless it is deliberately maintained.
+An ordinary branch fetch followed by a branch push does not copy upstream
+tags: tags are separate refs and must be fetched and published explicitly. Do
+not use `git push --mirror` against an established BRL-CAD repository unless
+the complete destination ref policy has been reviewed; it can delete
+BRL-CAD-specific branches and other refs that are absent locally.
+
+Tags preserve the histories reachable from releases, but not untagged commits
+reachable only from upstream branch tips. A full preservation sync must retain
+those heads as refs too. Push nonconflicting upstream heads under their normal
+names and preserve a conflicting head under an explicit upstream namespace;
+never overwrite a BRL-CAD-maintained branch merely to make its name match
+upstream. Document that ref mapping in the source repository's maintenance
+policy.
 
 The required order is:
 
-1. Fetch the selected upstream release into a separate source-maintenance
-   checkout and record the tag's resolved commit.
-2. Publish that tag and its required objects to the BRL-CAD repository. For
+1. Synchronize the intended upstream history and tags into a separate
+   source-maintenance checkout, then record the selected tag's resolved commit.
+2. Publish the reviewed upstream refs to the BRL-CAD repository. At minimum,
+   publish the selected tag and all objects required by its commit. For
    maintained-source exceptions, publish a persistent ref containing the
    prepared commit. Preserve any required nested dependency sources too.
 3. Verify availability with a fresh clone from the BRL-CAD repository, using
@@ -82,16 +114,26 @@ The required order is:
 
 For a release tag, after checking that `upstream` identifies the original
 project and `origin` identifies the BRL-CAD repository, the source-maintenance
-and independent verification commands are:
+and independent verification commands below show the minimum per-release
+operation. When the maintenance checkout contains only reviewed upstream tags,
+`git fetch upstream --tags` followed by `git push origin --tags` preserves the
+complete tag set instead.
 
 ```sh
 git -C <maintenance-clone> fetch upstream tag <release-tag>
 git -C <maintenance-clone> rev-parse '<release-tag>^{commit}'
 git -C <maintenance-clone> push origin refs/tags/<release-tag>:refs/tags/<release-tag>
+git -C <maintenance-clone> ls-remote origin refs/tags/<release-tag> \
+  'refs/tags/<release-tag>^{}'
 git clone --no-local --no-checkout <brlcad-repository-url> <fresh-verification-directory>
 git -C <fresh-verification-directory> checkout --detach <verified-commit>
 git -C <fresh-verification-directory> rev-parse HEAD
 ```
+
+For a lightweight tag, `ls-remote` reports the tag ref directly. For an
+annotated tag, the dereferenced `^{}` result must resolve to the reviewed
+upstream release commit. The subsequent fresh clone verifies that the commit
+and source objects are independently available, not merely advertised.
 
 For a tag-based candidate, the checked-out commit must match the recorded
 upstream release commit. For a maintained-source exception, verify the prepared
@@ -99,11 +141,19 @@ BRL-CAD commit instead and retain its upstream version/import provenance. A
 failed verification blocks the bext pin update; use the preserved source to
 complete or repair the BRL-CAD copy first.
 
+For an upstream that publishes release archives or Fossil check-ins rather
+than Git tags, record the authoritative release identifier, download URL, and
+archive hash or Fossil UUID. Import the reviewed release contents into the
+BRL-CAD source repository without integration changes, and verify that import
+from a fresh BRL-CAD clone. Do not invent an upstream Git history or tag name
+that suggests stronger provenance than the upstream provides.
+
 Use bext patches for build-system adaptations, symbol/library naming, install
 layout, and compatibility fixes. Prefer upstream fixes when practical. If an
 unmodified release cannot be used, document the necessary source preparation
-and retain its relationship to upstream. A `RELEASE` branch can support such
-an exception, but it is not the default source-selection mechanism.
+and retain its relationship to upstream. A persistent branch can identify a
+maintained-source exception such as Netpbm, but it is not a release-selection
+mechanism and must not replace an exact bext pin.
 
 Nested dependencies must also be reproducible and available from the chosen
 repositories or mirrors. Keep their pins and notices under review. Some older
@@ -177,7 +227,9 @@ with a submodule at the tested commit and replace local-source selection with
 ordinary wrapper selection. Add
 `ignore = dirty` to the new `.gitmodules` entry, consistent with existing
 entries, while retaining explicit dirty-source checks during maintenance.
-A `branch = RELEASE` entry is not required for a tag-based pin.
+Do not add a `branch` entry for an exact release or commit pin. Reserve branch
+tracking for a maintained-source exception whose documented update procedure
+deliberately uses `git submodule update --remote`; Netpbm is the current case.
 
 Stage the wrapper, its `BextPackage.cmake` descriptor, patches, dependency
 edges, top-level registration,
@@ -366,12 +418,35 @@ experimental build tree before retesting. Reconfiguring or using
 
 ## Updating a dependency
 
-Prerequisites: a clean or preserved working tree, the current pin, the proposed
-release tag or exception commit already preserved and independently verified
-in the BRL-CAD repository, and an incremental test build with enough space.
-Complete [source preparation](#preparing-the-source-repository) first, before
-changing the bext checkout or gitlink. Update one dependency or an explicitly
-related set at a time.
+Update one dependency or an explicitly related set at a time. Keep the source
+selection, integration changes, metadata review, and validation results
+together so each pin remains independently explainable and reversible.
+
+### 1. Select and preserve the candidate
+
+Start with a clean or preserved working tree and record the old pin. Review the
+upstream release notes, source changes, supported platforms, bundled
+components, and security notices before selecting the candidate. Complete
+[source preparation](#preparing-the-source-repository) before changing bext:
+the proposed release tag, release import, or exception commit must already be
+preserved and independently verified in the BRL-CAD repository.
+
+The optional [dependency update report](#manual-dependency-update-reports) can
+identify release candidates. It does not review compatibility, preserve source
+in the BRL-CAD repository, or select the commit for this procedure.
+
+Record both identities during review:
+
+```sh
+git ls-tree HEAD -- <dependency>/<source>
+git -C <dependency>/<source> rev-parse HEAD
+```
+
+The first command reports the committed bext pin; the second reports the
+currently populated checkout and may differ. Do not use `update --remote` to
+select a release candidate.
+
+### 2. Move the pin and rebase the integration
 
 For a release-tag update using normal Git transport:
 
@@ -381,6 +456,11 @@ git -C <dependency>/<source> rev-parse '<release-tag>^{commit}'
 git -C <dependency>/<source> checkout --detach <verified-commit>
 git -C <dependency>/<source> status --short
 ```
+
+The `origin` above is the BRL-CAD repository verified during source
+preparation. Fetching from upstream inside bext does not establish that the
+BRL-CAD mirror can reproduce the pin. The checked-out commit must equal the
+previously recorded release commit even if another ref advances meanwhile.
 
 For a maintained-source exception, use the branch that holds the BRL-CAD
 adaptation to identify a candidate during independent source verification.
@@ -402,26 +482,63 @@ Check that its recorded provenance and generated build version agree with the
 imported release. A new import may leave the retained library sources unchanged
 while still correcting version information or provenance.
 
-The origin above must be the BRL-CAD source already verified during preparation;
-do not fetch from upstream inside bext as a substitute for completing the
-mirror first. Do not repoint tags to hide integration patches. For
-maintained-source exceptions, select the reviewed commit explicitly and record
-the version/import changes.
+Do not repoint an upstream tag to hide integration changes. Compare the old and
+new source trees, then update the integration deliberately:
 
-Review changes since the old pin, refresh patches against the selected release,
-check notices and optional dependencies, and build the wrapper and its
-consumers. Use a fresh build after source, toolchain, or configuration changes
-when prior outputs could mask a result. Changes to a submodule revision or
-registered patch list/content reset its wrapper's generated build directory
-at configure time; they do not prove an old install tree has been purged of
-obsolete products. For non-submodule experiments, follow the fresh-build rule
-under [patch lists and rebuilds](#patch-lists-and-rebuilds).
+* Reapply the ordered patch list to a pristine staged copy. Drop patches that
+  are upstream, refresh patches that no longer apply, and keep unrelated fixes
+  separate. Register every retained patch in `PATCH_FILES`.
+* Recheck configure options, generated files, optional components, dependency
+  edges, installed products, and platform-specific behavior. A new release can
+  silently change defaults without causing a patch conflict.
+* Confirm that source changes do not require new contained-package records,
+  notices, runtime assets, or downstream exclusions.
 
-Stage only the intended gitlinks and integration changes, inspect the staged
-submodule diff, and run INDEX validation. Commit the release tag/version,
-resolved commit, reason for the update, relevant patch changes, and validation
-results in the explanatory message. Record the prior source-availability
-verification with the update's validation results.
+Changes to a submodule revision or registered patch list/content reset that
+wrapper's generated build directory at configure time. They do not remove
+obsolete files from an existing install tree. For non-submodule experiments,
+follow the fresh-build rule under
+[patch lists and rebuilds](#patch-lists-and-rebuilds).
+
+### 3. Refresh metadata and legal evidence
+
+Update the dependency's `BextPackage.cmake` in the same change as its gitlink:
+
+* Update the version, PURL/CPE assertions, and `REVIEWED_REVISION` as
+  applicable. The reviewed revision must identify the recorded source gitlink
+  before bext patches are applied; for a maintained-source exception, that is
+  the reviewed exception commit rather than a staged or patched copy.
+* Review upstream license and attribution changes before updating snapshots or
+  hashes. A changed hash is a review trigger, not a value to copy mechanically.
+  Preserve upstream notice text and use `bext_install_license` or
+  `bext_install_modification_notice` to describe bext patches separately.
+* Update contained components, `UpdateChecks.json`, VEX decisions, and source
+  inventory evidence when the new release changes their facts. Do not carry a
+  vulnerability decision forward solely because the package name is unchanged.
+
+Regenerate derived dependency documentation from the staged inventory rather
+than editing its generated table. The exact INDEX and HEAD procedures are in
+[dependency metadata and generated documentation](#dependency-metadata-and-generated-documentation).
+
+### 4. Validate and publish
+
+Build the dependency and representative consumers on the relevant platforms.
+Use a fresh build and install tree when changed source, toolchains, options, or
+removed products could be masked by old outputs. Inspect installed headers,
+libraries, package files, runtime assets, and legal notices; exercise relocated
+consumers when the dependency is redistributed.
+
+Stage only the intended gitlink, wrapper, patches, legal evidence, and metadata.
+Inspect `git diff --cached --submodule=log`, run INDEX metadata validation, and
+record the verified source availability and test results. The commit message
+should identify the upstream release/import, resolved commit, update reason,
+patch changes, and important validation; it must not claim that merely moving
+the pin validated compatibility.
+
+After committing, run the HEAD metadata check and committed SBOM validation.
+HEAD intentionally cannot validate unstaged or merely staged descriptors. Keep
+the previous pin available until the committed update and downstream consumers
+have been validated.
 
 To back out an unpublished experiment, restore the old source revision and
 integration files while preserving local work. For a published update, use a
@@ -443,8 +560,14 @@ in a fresh output tree when removed or changed products could remain installed.
 | `bext-package.build.cdx.json` | The same archive inventory serialized as CycloneDX 1.6 JSON. |
 
 Wrappers install into their designated prefix using normal `bin`, `lib`,
-`include`, and `share` layout. Copy bundled legal notices into
-`${DOC_LICENSE_DIR}`; retain notices for included third-party components too.
+`include`, and `share` layout. Install bundled legal notices into
+`${DOC_LICENSE_DIR}` with `bext_install_license`; retain notices for included
+third-party components too. When `git_submodule_init` registers patches, the
+helper prepends a generated modification notice while preserving the upstream
+license text byte-for-byte. Use `bext_install_modification_notice` when a
+component installs an upstream license directory rather than one license file.
+Do not edit the reviewed upstream license or change its `LICENSE_SHA256`; the
+generated notice records bext's patches separately from that evidence.
 
 A normal build finalizes the bundle with `strclear` and supported binary
 processing tools such as `plief`. It normalizes producer paths and runtime
@@ -486,7 +609,7 @@ parts of the delivery workflow.
 
 ## Validation and CI
 
-### Validate the candidate before committing
+### Dependency metadata and generated documentation
 
 Metadata has two explicit input modes. `HEAD` (the default) reads committed
 wrappers, package descriptors, repository-local evidence, `.deps` files, URLs,
@@ -1383,8 +1506,8 @@ Use Git's maintained references for [submodule operations](https://git-scm.com/d
 and [.gitmodules configuration](https://git-scm.com/docs/gitmodules). Examples:
 
 ```sh
-# Configure only the intended path's branch policy for an exception.
-git submodule set-branch --branch RELEASE -- <dependency>/<source>
+# Configure the maintained-source branch only for the intended exception.
+git submodule set-branch --branch brlcad -- netpbm/netpbm
 
 # Inspect populated dependencies including ignored dirty worktrees.
 git status --short --ignore-submodules=none
@@ -1395,10 +1518,11 @@ git config --local fetch.parallel 0
 ```
 
 Tracking-branch configuration affects `update --remote`, not an ordinary
-checkout of bext's recorded pin. Do not use a repository-wide remote update as
-a routine single-dependency upgrade. A full-history development clone is
-preferable when comparing releases and maintaining fork history; shallow
-compile-only checkouts may not contain release tags or older pins.
+checkout of bext's recorded pin. Keep it off exact-pin dependencies and do not
+use a repository-wide remote update as a routine single-dependency upgrade. A
+full-history development clone is preferable when comparing releases and
+maintaining fork history; shallow compile-only checkouts may not contain
+release tags or older pins.
 
 ## Example: pugixml from local snapshot to submodule
 
@@ -1471,11 +1595,10 @@ if (ENABLE_PUGIXML)
     STEP_TARGETS install
   )
   TargetInstallDeps(PUGIXML PUGIXML_DEPENDS)
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/pugixml/LICENSE.md
-    ${DOC_LICENSE_DIR}/pugixml.txt
-    COPYONLY
-  )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/pugixml/LICENSE.md"
+    "${DOC_LICENSE_DIR}/pugixml.txt"
+    NAME "pugixml")
 endif ()
 ```
 

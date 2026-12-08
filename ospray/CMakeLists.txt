@@ -69,11 +69,10 @@ if (ENABLE_OSPRAY)
   TargetInstallDeps(OSPRAY OSPRAY_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/ospray/LICENSE.txt
-    ${DOC_LICENSE_DIR}/ospray.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/ospray/LICENSE.txt"
+    "${DOC_LICENSE_DIR}/ospray.txt"
+    NAME "OSPRay")
 
 endif (ENABLE_OSPRAY)
 

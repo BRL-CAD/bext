@@ -94,11 +94,10 @@ if (ENABLE_OIDN)
   endif (TARGET ISPC_BLD)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/oidn/LICENSE.txt
-    ${DOC_LICENSE_DIR}/oidn.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/oidn/LICENSE.txt"
+    "${DOC_LICENSE_DIR}/oidn.txt"
+    NAME "Open Image Denoise")
 
 endif (ENABLE_OIDN)
 

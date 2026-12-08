@@ -135,6 +135,97 @@ function(bext_patch_command output_var)
   set(${output_var} "${patch_command}" PARENT_SCOPE)
 endfunction()
 
+function(_bext_modification_notice output name)
+  get_property(patch_files DIRECTORY PROPERTY BEXT_REGISTERED_PATCH_FILES)
+  if (NOT patch_files)
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif ()
+
+  list(REMOVE_DUPLICATES patch_files)
+  if (DEFINED BEXT_SOURCE_DIR)
+    set(source_root "${BEXT_SOURCE_DIR}")
+  else ()
+    set(source_root "${CMAKE_SOURCE_DIR}")
+  endif ()
+  string(CONCAT notice
+    "BRL-CAD bext modification notice\n"
+    "================================\n\n"
+    "The source used to build this packaged copy of ${name}\n"
+    "differs from the upstream source.  BRL-CAD bext maintains the local changes\n"
+    "in the following patches:\n")
+  foreach(patch_file IN LISTS patch_files)
+    file(RELATIVE_PATH patch_relative "${source_root}" "${patch_file}")
+    file(TO_CMAKE_PATH "${patch_relative}" patch_relative)
+    execute_process(
+      COMMAND git log -1 --format=%cs -- "${patch_relative}"
+      WORKING_DIRECTORY "${source_root}"
+      RESULT_VARIABLE patch_date_result
+      OUTPUT_VARIABLE patch_date
+      ERROR_QUIET
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if (patch_date_result STREQUAL "0" AND patch_date)
+      string(APPEND notice "\n* ${patch_relative} (last changed ${patch_date})")
+    else ()
+      string(APPEND notice "\n* ${patch_relative}")
+    endif ()
+  endforeach()
+  string(APPEND notice "\n\n")
+  set(${output} "${notice}" PARENT_SCOPE)
+endfunction()
+
+function(bext_install_license source destination)
+  cmake_parse_arguments(L "" "NAME" "" ${ARGN})
+  if (L_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "Unknown bext_install_license arguments: ${L_UNPARSED_ARGUMENTS}")
+  endif ()
+  if (NOT EXISTS "${source}")
+    message(FATAL_ERROR "License source does not exist: ${source}")
+  endif ()
+  if (L_NAME)
+    set(component_name "${L_NAME}")
+  else ()
+    get_filename_component(component_name "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
+  endif ()
+
+  _bext_modification_notice(notice "${component_name}")
+  if (NOT notice)
+    configure_file("${source}" "${destination}" COPYONLY)
+    return()
+  endif ()
+
+  file(READ "${source}" license_text)
+  get_filename_component(destination_directory "${destination}" DIRECTORY)
+  file(MAKE_DIRECTORY "${destination_directory}")
+  string(APPEND notice
+    "The upstream license text follows without modification.\n"
+    "-------------------------------------------------------\n\n")
+  file(WRITE "${destination}" "${notice}${license_text}")
+endfunction()
+
+function(bext_install_modification_notice destination)
+  cmake_parse_arguments(N "" "NAME" "" ${ARGN})
+  if (N_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR
+      "Unknown bext_install_modification_notice arguments: ${N_UNPARSED_ARGUMENTS}")
+  endif ()
+  if (N_NAME)
+    set(component_name "${N_NAME}")
+  else ()
+    get_filename_component(component_name "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
+  endif ()
+
+  _bext_modification_notice(notice "${component_name}")
+  if (NOT notice)
+    file(REMOVE "${destination}")
+    return()
+  endif ()
+  get_filename_component(destination_directory "${destination}" DIRECTORY)
+  file(MAKE_DIRECTORY "${destination_directory}")
+  file(WRITE "${destination}" "${notice}")
+endfunction()
+
 function(git_submodule_init path checkfile)
   cmake_parse_arguments(GSI "" "PATCH_COMMAND_VAR" "PATCH_FILES;INPUT_FILES" ${ARGN})
   if (GSI_UNPARSED_ARGUMENTS)
@@ -181,6 +272,11 @@ function(git_submodule_init path checkfile)
       endif ()
     endforeach()
   endforeach()
+
+  if (normalized_patch_files)
+    set_property(DIRECTORY APPEND PROPERTY BEXT_REGISTERED_PATCH_FILES
+      ${normalized_patch_files})
+  endif ()
 
   if (EXISTS "${sha1_stamp}")
     file(READ "${sha1_stamp}" BUILD_SOURCE_STATE)

@@ -36,10 +36,14 @@ if (ENABLE_LITEHTML)
   )
   TargetInstallDeps(LITEHTML LITEHTML_DEPENDS)
 
-  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/litehtml/LICENSE
-    ${DOC_LICENSE_DIR}/litehtml.txt COPYONLY)
-  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/litehtml/src/gumbo/LICENSE
-    ${DOC_LICENSE_DIR}/gumbo.txt COPYONLY)
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/litehtml/LICENSE"
+    "${DOC_LICENSE_DIR}/litehtml.txt"
+    NAME "LiteHTML")
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/litehtml/src/gumbo/LICENSE"
+    "${DOC_LICENSE_DIR}/gumbo.txt"
+    NAME "LiteHTML Gumbo parser")
 endif ()
 
 # Local Variables:

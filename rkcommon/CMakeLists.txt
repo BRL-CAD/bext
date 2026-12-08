@@ -46,11 +46,10 @@ if (ENABLE_RKCOMMON)
   TargetInstallDeps(RKCOMMON RKCOMMON_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/rkcommon/LICENSE.txt
-    ${DOC_LICENSE_DIR}/rkcommon.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/rkcommon/LICENSE.txt"
+    "${DOC_LICENSE_DIR}/rkcommon.txt"
+    NAME "rkcommon")
 
 endif (ENABLE_RKCOMMON)
 

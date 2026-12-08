@@ -14,7 +14,10 @@ if (NOT WIN32 AND NOT APPLE)
     )
 
     # Keep UTF-8 path handling consistent with the Linux and macOS defaults.
-    set(ICU_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/icu.patch")
+    set(ICU_PATCH_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/icu.patch"
+      "${CMAKE_CURRENT_SOURCE_DIR}/icu_gcc13.patch"
+      )
     git_submodule_init(icu icu4c/source/configure
       PATCH_FILES ${ICU_PATCH_FILES}
       PATCH_COMMAND_VAR ICU_PATCH_COMMAND)
@@ -41,11 +44,10 @@ if (NOT WIN32 AND NOT APPLE)
     TargetInstallDeps(ICU ICU_DEPENDS)
 
     # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-    configure_file(
-      ${CMAKE_CURRENT_SOURCE_DIR}/icu/icu4c/LICENSE
-      ${DOC_LICENSE_DIR}/icu.txt
-      COPYONLY
-      )
+    bext_install_license(
+      "${CMAKE_CURRENT_SOURCE_DIR}/icu/icu4c/LICENSE"
+      "${DOC_LICENSE_DIR}/icu.txt"
+      NAME "ICU")
 
   endif (ENABLE_ICU)
 

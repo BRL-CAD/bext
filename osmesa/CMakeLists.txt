@@ -7,17 +7,13 @@ bext_enable(OSMESA)
 
 if (ENABLE_OSMESA)
 
-  set(OSMESA_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/osmesa_mingw.patch")
-  git_submodule_init(osmesa CMakeLists.txt
-    PATCH_FILES ${OSMESA_PATCH_FILES}
-    PATCH_COMMAND_VAR OSMESA_PATCH_COMMAND)
+  git_submodule_init(osmesa CMakeLists.txt)
 
   RegisterDeps(OSMESA)
 
   ExternalProject_Add(OSMESA_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/osmesa"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    PATCH_COMMAND ${OSMESA_PATCH_COMMAND}
     CMAKE_ARGS
     -DOSMESA_BUILD_EXAMPLES=OFF
     ${BUILD_TYPE_SPECIFIER}
@@ -36,11 +32,10 @@ if (ENABLE_OSMESA)
   TargetInstallDeps(OSMESA OSMESA_DEPENDS)
 
   # Copy the license into position in CMAKE_BUNDLE_INSTALL_PREFIX
-  configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/osmesa/LICENSE
-    ${DOC_LICENSE_DIR}/osmesa.txt
-    COPYONLY
-    )
+  bext_install_license(
+    "${CMAKE_CURRENT_SOURCE_DIR}/osmesa/LICENSE"
+    "${DOC_LICENSE_DIR}/osmesa.txt"
+    NAME "OSMesa")
 
 endif (ENABLE_OSMESA)
 
