@@ -139,6 +139,7 @@ if (ENABLE_QT)
     set(QT_XMIN_ENABLED ON)
   endif ()
 
+  list(APPEND Qt6_DEPENDS ${QT_ADDITIONAL_MODULE_DEPENDENCIES})
   RegisterDeps(Qt6)
 
   include("${CMAKE_CURRENT_SOURCE_DIR}/qt_dependencies.cmake")
@@ -158,7 +159,7 @@ if (ENABLE_QT)
     SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/SbomSelection.cmake"
     FUNCTION bext_qt_selected_packages
     CACHE "${QT_BUILD_DIR}/CMakeCache.txt"
-    ARGUMENTS "${qt_include_sdk_tools}")
+    ARGUMENTS "${qt_include_sdk_tools};${QT_ADDITIONAL_MODULES}")
   # Qt rejects symlinks anywhere in its build path (e.g. /home on FreeBSD).
   # Create the directory first so REAL_PATH can resolve every component, then
   # use that physical path in ExternalProject and all Qt wrapper scripts.
@@ -287,6 +288,113 @@ if (ENABLE_QT)
 
   ExternalProject_Add_StepDependencies(Qt6Svg_BLD configure Qt6_BLD-install)
 
+  function(bext_qt_add_module target source)
+    cmake_parse_arguments(M "" "" "CMAKE_ARGS;DEPENDS" ${ARGN})
+    if (M_UNPARSED_ARGUMENTS)
+      message(FATAL_ERROR "Unknown ${source} module arguments: ${M_UNPARSED_ARGUMENTS}")
+    endif ()
+
+    set(module_source_dir "${CMAKE_CURRENT_SOURCE_DIR}/${source}")
+    if (EXISTS "${module_source_dir}" AND
+        NOT EXISTS "${module_source_dir}/CMakeLists.txt")
+      message(FATAL_ERROR
+        "Qt module source directory is incomplete: ${module_source_dir}")
+    endif ()
+    if (NOT EXISTS "${module_source_dir}/CMakeLists.txt")
+      find_program(GIT_EXECUTABLE git REQUIRED)
+      execute_process(
+        COMMAND "${GIT_EXECUTABLE}" clone --depth 1
+          --branch "v${QT_BUNDLED_VERSION}"
+          "https://code.qt.io/qt/${source}.git" "${module_source_dir}"
+        RESULT_VARIABLE clone_result
+        ERROR_VARIABLE clone_error)
+      if (NOT clone_result EQUAL 0)
+        message(FATAL_ERROR
+          "Unable to clone Qt module ${source}: ${clone_error}")
+      endif ()
+    endif ()
+
+    string(SHA1 module_build_hash "${source}")
+    string(SUBSTRING "${module_build_hash}" 0 8 module_build_id)
+    set(source_arguments SOURCE_DIR "${module_source_dir}")
+    set(patch_arguments)
+    file(GLOB module_patches CONFIGURE_DEPENDS
+      "${CMAKE_CURRENT_SOURCE_DIR}/${source}-*.patch")
+    list(SORT module_patches)
+    if (module_patches)
+      bext_patch_command(module_patch_command ${module_patches})
+      set(source_arguments
+        URL "${module_source_dir}"
+        SOURCE_DIR "${CMAKE_BINARY_DIR}/qts-${module_build_id}")
+      set(patch_arguments PATCH_COMMAND ${module_patch_command})
+    endif ()
+
+    set(msvc_path_arguments)
+    if (MSVC)
+      list(APPEND msvc_path_arguments
+        -DCMAKE_COMPILE_PDB_OUTPUT_DIRECTORY=${CMAKE_CURRENT_BINARY_DIR}/pdb/${source})
+    endif ()
+
+    ExternalProject_Add(${target}
+      ${source_arguments}
+      BINARY_DIR "${CMAKE_BINARY_DIR}/qt-${module_build_id}"
+      BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
+      ${patch_arguments}
+      CMAKE_GENERATOR Ninja
+      CMAKE_ARGS
+      -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
+      -DQt6_DIR=${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}/cmake/Qt6
+      -DQt6_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}
+      -DCMAKE_SYSTEM_PREFIX_PATH=${CMAKE_BUNDLE_INSTALL_PREFIX}
+      -DQT_CMAKE_SYSTEM_PREFIX_PATH_BACKUP=ON
+      -DQT_BUILD_EXAMPLES=OFF
+      -DQT_BUILD_TESTS=OFF
+      -DQT_BUILD_DOCS=OFF
+      -DQT_GENERATE_SBOM=OFF
+      -DFEATURE_developer_build=OFF
+      -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
+      -DCMAKE_INSTALL_PREFIX=${CMAKE_BUNDLE_INSTALL_PREFIX}
+      -DCMAKE_INSTALL_LIBDIR:PATH=${LIB_DIR}
+      -DCMAKE_INSTALL_RPATH=${QT_INSTALL_RPATH}
+      ${msvc_path_arguments}
+      ${M_CMAKE_ARGS}
+      LOG_CONFIGURE ${EXT_BUILD_QUIET}
+      LOG_BUILD ${EXT_BUILD_QUIET}
+      LOG_INSTALL ${EXT_BUILD_QUIET}
+      LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
+      STEP_TARGETS install
+    )
+    foreach(dependency IN LISTS M_DEPENDS)
+      ExternalProject_Add_StepDependencies(${target} configure ${dependency}-install)
+    endforeach()
+    if (module_patches AND TARGET PATCH_BLD-install)
+      ExternalProject_Add_StepDependencies(${target} patch PATCH_BLD-install)
+    endif ()
+  endfunction()
+
+  set(qt_module_dependencies Qt6_BLD Qt6Svg_BLD)
+  foreach(qt_dependency IN LISTS QT_ADDITIONAL_MODULE_DEPENDENCIES)
+    bext_dependency_target(qt_dependency_target "${qt_dependency}")
+    if (NOT TARGET "${qt_dependency_target}")
+      message(FATAL_ERROR
+        "Unknown QT_ADDITIONAL_MODULE_DEPENDENCIES entry: ${qt_dependency}")
+    endif ()
+    list(APPEND qt_module_dependencies "${qt_dependency_target}")
+  endforeach()
+  foreach(qt_module IN LISTS QT_ADDITIONAL_MODULES)
+    string(TOUPPER "${qt_module}" qt_module_key)
+    string(REGEX REPLACE "[^A-Z0-9]" "_" qt_module_key "${qt_module_key}")
+    set(qt_module_arguments "QT_${qt_module_key}_CMAKE_ARGS")
+    set(${qt_module_arguments} "" CACHE STRING
+      "Additional CMake arguments for the ${qt_module} Qt module")
+    set(qt_module_target "Qt6_${qt_module}_BLD")
+    bext_qt_add_module("${qt_module_target}" "${qt_module}"
+      CMAKE_ARGS ${${qt_module_arguments}}
+      DEPENDS ${qt_module_dependencies})
+    list(APPEND qt_module_dependencies "${qt_module_target}")
+  endforeach()
+
   # Copy the license info into position in CMAKE_BUNDLE_INSTALL_PREFIX
   execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf ${DOC_LICENSE_DIR}/qtbase)
   file(COPY qt/qtbase/LICENSES DESTINATION ${DOC_LICENSE_DIR}/)
@@ -294,6 +402,13 @@ if (ENABLE_QT)
   execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf ${DOC_LICENSE_DIR}/qtsvg)
   file(COPY qt/qtsvg/LICENSES DESTINATION ${DOC_LICENSE_DIR}/)
   file(RENAME ${DOC_LICENSE_DIR}/LICENSES ${DOC_LICENSE_DIR}/qtsvg)
+  foreach(qt_module IN LISTS QT_ADDITIONAL_MODULES)
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${qt_module}/LICENSES")
+      execute_process(COMMAND ${CMAKE_COMMAND} -E rm -rf ${DOC_LICENSE_DIR}/${qt_module})
+      file(COPY ${qt_module}/LICENSES DESTINATION ${DOC_LICENSE_DIR}/)
+      file(RENAME ${DOC_LICENSE_DIR}/LICENSES ${DOC_LICENSE_DIR}/${qt_module})
+    endif ()
+  endforeach()
   bext_install_modification_notice(
     "${DOC_LICENSE_DIR}/qt-modifications.txt"
     NAME "Qt Base and Qt SVG")

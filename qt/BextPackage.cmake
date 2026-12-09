@@ -1,7 +1,10 @@
+include("${BEXT_PACKAGE_DIR}/BuildSettings.cmake")
+
 bext_package(qt OUTPUT install GROUPS QT
   LEGAL_NAMES
     qtbase
     qtsvg
+    ${QT_ADDITIONAL_MODULES}
 )
 
 # Configure-time ownership only needs the package declaration above. Keep
@@ -66,6 +69,23 @@ bext_sbom_subcomponent("qt/qt" "qtsvg"
   PURPOSE "LIBRARY"
   SCOPE "RUNTIME"
 )
+
+foreach(qt_module IN LISTS QT_ADDITIONAL_MODULES)
+  bext_sbom_subcomponent("qt/qt" "${qt_module}"
+    NAME "Qt module ${qt_module}"
+    VERSION "${QT_BUNDLED_VERSION}"
+    UPSTREAM_URL "https://code.qt.io/qt/${qt_module}.git"
+    DOWNLOAD_LOCATION "https://download.qt.io/official_releases/qt/${QT_BUNDLED_SERIES}/${QT_BUNDLED_VERSION}/submodules/${qt_module}-everywhere-src-${QT_BUNDLED_VERSION}.tar.xz"
+    PURL "pkg:generic/qt/${qt_module}@${QT_BUNDLED_VERSION}"
+    LICENSE "LGPL-3.0-only"
+    LICENSE_CONCLUDED "LGPL-3.0-only"
+    LICENSE_FILE "qtbase/LICENSES/LGPL-3.0-only.txt"
+    LICENSE_SHA256 "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+    LICENSE_COMMENT "bext selects the ${qt_module} module's LGPL-3.0-only option and excludes its tests, examples, and documentation."
+    PURPOSE "LIBRARY"
+    SCOPE "RUNTIME"
+  )
+endforeach()
 
 bext_sbom_subcomponent("qt/qt" "qtbase-build-tools"
   NAME "Qt Base build tools"

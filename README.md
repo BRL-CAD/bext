@@ -119,6 +119,28 @@ the bext build directory. When switching an existing BRL-CAD build from
 a system Open CASCADE package to the bundle, clear any cached
 `OpenCASCADE_DIR`. Use `-DENABLE_OCCT=OFF` to skip the local build.
 
+## Additional Qt modules
+
+Set `QT_ADDITIONAL_MODULES` to an ordered list of Qt repository names. The
+wrapper clones missing modules at the bundled Qt version and builds them in
+the specified order, so dependencies must precede their consumers.  For
+example, to build in support for QML and Qt3D you can specify:
+
+```sh
+cmake -S . -B build \
+  -DQT_ADDITIONAL_MODULES="qtshadertools;qtdeclarative;qtscxml;qt3d"
+```
+
+Set `QT_ADDITIONAL_MODULE_DEPENDENCIES` to any bext projects that must be
+built first. Module-specific CMake arguments may be supplied with
+`QT_<MODULE>_CMAKE_ARGS`, where `<MODULE>` is the upper-case repository name.
+For example, `QT_QT3D_CMAKE_ARGS=-DINPUT_qt3d_assimp=system` selects bext's
+Assimp package when `ASSETIMPORT` is listed as an additional dependency.
+
+Patch files named `<module>-*.patch` beside the Qt wrapper are applied to that
+module automatically. Existing source directories are reused instead of being
+cloned again.
+
 # Official profiles
 
 The supported configure entry points are:

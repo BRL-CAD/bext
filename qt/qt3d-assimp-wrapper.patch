@@ -1,0 +1,40 @@
+diff --git a/cmake/FindWrapQt3DAssimp.cmake b/cmake/FindWrapQt3DAssimp.cmake
+index ce0e093..5b0b3cd 100644
+--- a/cmake/FindWrapQt3DAssimp.cmake
++++ b/cmake/FindWrapQt3DAssimp.cmake
+@@ -8,7 +8,11 @@ endif()
+ 
+ set(WrapQt3DAssimp_FOUND FALSE)
+ 
+-find_package(assimp ${WrapQt3DAssimp_FIND_VERSION} CONFIG QUIET)
++if(WIN32 AND NOT ZLIB_LIBRARY)
++  find_library(ZLIB_LIBRARY NAMES z_brl PATH_SUFFIXES lib)
++endif()
++
++find_package(assimp CONFIG QUIET)
+ if (assimp_FOUND AND TARGET assimp::assimp)
+   add_library(WrapQt3DAssimp::WrapQt3DAssimp INTERFACE IMPORTED)
+   target_link_libraries(WrapQt3DAssimp::WrapQt3DAssimp INTERFACE assimp::assimp)
+@@ -26,6 +26,22 @@ if (assimp_FOUND AND TARGET assimp::assimp)
+       endif()
+   endif()
+ 
++  get_target_property(_assimp_import_library assimp::assimp IMPORTED_IMPLIB)
++  if(NOT _assimp_import_library)
++      get_target_property(_assimp_import_library_release assimp::assimp IMPORTED_IMPLIB_RELEASE)
++      if(_assimp_import_library_release)
++          set_target_properties(assimp::assimp PROPERTIES
++                                IMPORTED_IMPLIB "${_assimp_import_library_release}")
++
++          get_filename_component(_assimp_library_dir "${_assimp_import_library_release}" DIRECTORY)
++          get_target_property(_assimp_link_libraries assimp::assimp INTERFACE_LINK_LIBRARIES)
++          list(REMOVE_ITEM _assimp_link_libraries pugixml pugixml::pugixml)
++          list(APPEND _assimp_link_libraries "${_assimp_library_dir}/pugixml.lib")
++          set_property(TARGET assimp::assimp PROPERTY
++                       INTERFACE_LINK_LIBRARIES "${_assimp_link_libraries}")
++      endif()
++  endif()
++
+   # Work around Debian bug #973361
+   set(_assimp_fixed_include_dirs)
+   get_target_property(_assimp_include_dirs assimp::assimp INTERFACE_INCLUDE_DIRECTORIES)
