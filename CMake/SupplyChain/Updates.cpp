@@ -26,6 +26,10 @@ constexpr int default_ancestry_timeout = 300;
 constexpr const char *tested_renovate_version = "44.221.6";
 constexpr const char *membership_annotator = "Tool: bext:membership";
 constexpr const char *ungrouped = "UNGROUPED";
+constexpr const char *native_component = "bext-supply-chain";
+constexpr const char *native_package = "SPDXRef-Package-bext-supply-chain";
+constexpr const char *direct_component = "nlohmann-json";
+constexpr const char *direct_package = "SPDXRef-Package-nlohmann-json";
 
 std::string package_id(const std::string &source)
 {
@@ -211,11 +215,21 @@ std::pair<Json, Json> release_queries(const Json &source, const fs::path &root,
   Json dependencies = Json::array(), coverage = Json::array();
   for (const Json &package : source.at("packages")) {
     const std::string identifier = package.at("SPDXID");
+    const auto membership = package_membership(package);
+    if (membership.first == native_component) {
+      if (identifier != native_package) throw std::runtime_error(identifier + ": invalid repository-native package identity");
+      continue;
+    }
     const auto identities = package_purls(package);
     if (identities.size() != 1 || identities.front().find("bext_build=") != std::string::npos) throw std::runtime_error(identifier + ": expected one canonical source PURL");
-    const std::string owner = owning_wrapper(identifier, wrappers);
-    const auto membership = package_membership(package);
-    if (membership.first != owner) throw std::runtime_error(identifier + ": consumer-group metadata names a different component");
+    std::string owner;
+    if (membership.first == direct_component) {
+      if (identifier != direct_package) throw std::runtime_error(identifier + ": invalid direct dependency package identity");
+      owner = direct_component;
+    } else {
+      owner = owning_wrapper(identifier, wrappers);
+      if (membership.first != owner) throw std::runtime_error(identifier + ": consumer-group metadata names a different component");
+    }
     if (!only.empty() && !only.count(owner)) continue;
     found.insert(owner);
     std::set<std::string> tags(membership.second.begin(), membership.second.end());
@@ -477,6 +491,19 @@ void collect_logged_dependencies(const Json &value, std::map<std::string, Json> 
   }
 }
 
+bool has_result_problem(const Json &result)
+{
+  for (const std::string &field : {"skipReason", "warnings", "errors"}) {
+    if (!result.contains(field)) continue;
+    const Json &value = result.at(field);
+    if (value.is_null()) continue;
+    if (value.is_string() && value.get<std::string>().empty()) continue;
+    if ((value.is_array() || value.is_object()) && value.empty()) continue;
+    return true;
+  }
+  return false;
+}
+
 void commit_result(Json &record, const Json &updates, const fs::path &directory, int timeout)
 {
   const Json &query = record.at("query");
@@ -522,7 +549,7 @@ Json collect_results(const fs::path &log, Json &coverage, const fs::path &ancest
       record.update({{"status", "lookup_failed"}, {"reason", reason}});
     } else if (result == latest.end()) {
       record.update({{"status", "not_reported"}, {"reason", "Renovate did not report a lookup result"}});
-    } else if (result->second.contains("skipReason") || result->second.contains("warnings") || result->second.contains("errors")) {
+    } else if (has_result_problem(result->second)) {
       record.update({{"status", "lookup_failed"}, {"reason", result->second.value("skipReason", "Lookup warning")}, {"details", result->second}});
     } else if (!result->second.value("updates", Json()).is_array()) {
       record.update({{"status", "lookup_failed"}, {"reason", "Renovate returned malformed updates"}, {"details", result->second}});

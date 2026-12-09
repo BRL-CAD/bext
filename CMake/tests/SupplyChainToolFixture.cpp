@@ -99,6 +99,8 @@ int main(int argc, char **argv)
       ? std::getenv("BEXT_FIXTURE_RENOVATE_MODE") : "current";
     if (mode == "skip") dependency["skipReason"] = "fixture skip";
     else if (mode == "updates") dependency["updates"] = Json::array({{{"newValue", "v9.0.0"}, {"newVersion", "v9.0.0"}}});
+    else if (mode == "empty-diagnostics") dependency.update({{"updates", Json::array()},
+      {"skipReason", ""}, {"warnings", Json::array()}, {"errors", Json::array()}});
     else dependency["updates"] = Json::array();
     dependencies.push_back(dependency);
   }

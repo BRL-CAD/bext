@@ -54,9 +54,10 @@ if(BUILD_TESTING)
 
   foreach(name
       scan-coverage scan-github-case scan-stale-output scan-timeout
-      updates-source-inputs updates-nonrelease-policy updates-group-selection
+      updates-source-inputs updates-internal-package updates-direct-package updates-unexpected-package
+      updates-nonrelease-policy updates-group-selection
       updates-invalid-membership updates-committed-gitlink updates-online-candidates
-      updates-tool-failure updates-failed-selection
+      updates-empty-diagnostics updates-tool-failure updates-failed-selection
       manifest-output-scopes manifest-invalid-output manifest-remapping
       filesystem-remove-retry filesystem-process-timeout-tree
       generate-directory-symlink generate-preserve-on-failure)

@@ -88,6 +88,41 @@ void run_dependency_update_test(const std::string &name, Context &context)
     require(fixture.report().at("packages").at(0).at("status") == "pending", "expected pending status");
     return;
   }
+  if (name == "internal-package") {
+    Json internal = package_record("bext-supply-chain", {}, std::string(40, 'b'));
+    internal["SPDXID"] = "SPDXRef-Package-bext-supply-chain";
+    fixture.sbom["packages"].push_back(internal);
+    require_success(fixture.run(), "repository-native package update exclusion");
+    require(fixture.report().at("packages").size() == 1,
+      "repository-native package appeared in dependency update coverage");
+    require(read_json(fixture.output / "dependency-updates.json").at("dependencies").size() == 1,
+      "repository-native package produced an update query");
+    return;
+  }
+  if (name == "direct-package") {
+    Json direct = package_record("nlohmann-json", {}, "3.11.3");
+    direct["SPDXID"] = "SPDXRef-Package-nlohmann-json";
+    direct["externalRefs"][0]["referenceLocator"] = "pkg:github/nlohmann/json@3.11.3";
+    fixture.sbom["packages"].push_back(direct);
+    require_success(fixture.run(), "direct dependency update inclusion");
+    const Json report = fixture.report();
+    require(report.at("packages").size() == 2,
+      "direct dependency was omitted from dependency update coverage");
+    const Json dependencies = read_json(fixture.output / "dependency-updates.json").at("dependencies");
+    require(dependencies.size() == 2 && dependencies.at(1).at("depType") == "nlohmann-json",
+      "direct dependency did not produce an update query");
+    return;
+  }
+  if (name == "unexpected-package") {
+    Json unexpected = package_record("unexpected", {}, "v1.0.0");
+    unexpected["SPDXID"] = "SPDXRef-Package-unexpected";
+    fixture.sbom["packages"].push_back(unexpected);
+    const ProcessResult result = fixture.run();
+    require_failure(result, "unexpected direct package");
+    require(contains(result.standard_error, "expected one owning dependency folder"),
+      "missing unexpected package diagnostic");
+    return;
+  }
   if (name == "nonrelease-policy") {
     fixture.package()["externalRefs"][0]["referenceLocator"] =
       "pkg:github/example/probe@" + std::string(40, 'a');
@@ -165,6 +200,13 @@ void run_dependency_update_test(const std::string &name, Context &context)
     const std::string csv = read_text(fixture.output / "dependency-update-report.csv");
     require(contains(csv, "v9.0.0") && contains(csv, "APPLESEED;BRLCAD"),
       "CSV report omitted candidate or groups");
+    return;
+  }
+  if (name == "empty-diagnostics") {
+    require_success(fixture.run({}, true, {{"BEXT_FIXTURE_RENOVATE_MODE", "empty-diagnostics"}}),
+      "empty Renovate diagnostics");
+    require(fixture.report().at("packages").at(0).at("status") == "current",
+      "empty Renovate diagnostics failed the lookup");
     return;
   }
   if (name == "tool-failure") {
