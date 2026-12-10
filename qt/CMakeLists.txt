@@ -325,7 +325,7 @@ if (ENABLE_QT)
       bext_patch_command(module_patch_command ${module_patches})
       set(source_arguments
         URL "${module_source_dir}"
-        SOURCE_DIR "${CMAKE_BINARY_DIR}/qts-${module_build_id}")
+        SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/qts-${module_build_id}")
       set(patch_arguments PATCH_COMMAND ${module_patch_command})
     endif ()
 
@@ -337,7 +337,7 @@ if (ENABLE_QT)
 
     ExternalProject_Add(${target}
       ${source_arguments}
-      BINARY_DIR "${CMAKE_BINARY_DIR}/qt-${module_build_id}"
+      BINARY_DIR "${CMAKE_CURRENT_BINARY_DIR}/qt-${module_build_id}"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       ${patch_arguments}
       CMAKE_GENERATOR Ninja
