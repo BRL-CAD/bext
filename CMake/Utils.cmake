@@ -797,6 +797,85 @@ function(_bext_collect_subdirs out dir)
   set(${out} "${dirs}" PARENT_SCOPE)
 endfunction(_bext_collect_subdirs out dir)
 
+function(bext_check_external_project_path_viability)
+  # A filesystem may accept paths that the active build tool rejects.  Probe
+  # the toolchain at the deepest path required by the configured projects.
+  _bext_collect_subdirs(all_dirs "${CMAKE_SOURCE_DIR}")
+  list(REMOVE_DUPLICATES all_dirs)
+
+  set(deepest_binary_dir)
+  set(deepest_binary_dir_length 0)
+  foreach(dir IN LISTS all_dirs)
+    get_property(dir_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(dir_target IN LISTS dir_targets)
+      if(NOT dir_target MATCHES "_BLD$")
+        continue()
+      endif()
+      ExternalProject_Get_Property(${dir_target} BINARY_DIR)
+      string(LENGTH "${BINARY_DIR}" binary_dir_length)
+      if(binary_dir_length GREATER deepest_binary_dir_length)
+        set(deepest_binary_dir "${BINARY_DIR}")
+        set(deepest_binary_dir_length ${binary_dir_length})
+      endif()
+    endforeach()
+  endforeach()
+
+  if(NOT deepest_binary_dir)
+    return()
+  endif()
+
+  get_filename_component(probe_parent "${deepest_binary_dir}" DIRECTORY)
+  get_filename_component(probe_basename "${deepest_binary_dir}" NAME)
+  string(LENGTH "${probe_basename}" probe_basename_length)
+  string(REPEAT "p" ${probe_basename_length} probe_basename)
+  set(probe_binary_dir "${probe_parent}/${probe_basename}")
+  set(probe_source_dir "${CMAKE_BINARY_DIR}/CMakeFiles/bext-path-probe-source")
+  set(probe_log "${CMAKE_BINARY_DIR}/bext-path-probe.log")
+
+  file(REMOVE_RECURSE "${probe_source_dir}" "${probe_binary_dir}")
+  file(MAKE_DIRECTORY "${probe_source_dir}")
+  file(WRITE "${probe_source_dir}/CMakeLists.txt"
+    "cmake_minimum_required(VERSION 3.26)\n"
+    "project(BextPathProbe LANGUAGES C CXX)\n"
+    "add_executable(bext_path_probe main.c)\n")
+  file(WRITE "${probe_source_dir}/main.c" "int main(void) { return 0; }\n")
+
+  set(probe_command
+    "${CMAKE_COMMAND}" -S "${probe_source_dir}" -B "${probe_binary_dir}"
+    -G "${CMAKE_GENERATOR}")
+  if(CMAKE_GENERATOR_PLATFORM)
+    list(APPEND probe_command -A "${CMAKE_GENERATOR_PLATFORM}")
+  endif()
+  if(CMAKE_GENERATOR_TOOLSET)
+    list(APPEND probe_command -T "${CMAKE_GENERATOR_TOOLSET}")
+  endif()
+  foreach(variable IN ITEMS
+      CMAKE_GENERATOR_INSTANCE CMAKE_TOOLCHAIN_FILE CMAKE_MAKE_PROGRAM
+      CMAKE_C_COMPILER CMAKE_CXX_COMPILER)
+    if(DEFINED ${variable} AND NOT "${${variable}}" STREQUAL "")
+      list(APPEND probe_command "-D${variable}:FILEPATH=${${variable}}")
+    endif()
+  endforeach()
+
+  execute_process(
+    COMMAND ${probe_command}
+    RESULT_VARIABLE probe_result
+    OUTPUT_VARIABLE probe_output
+    ERROR_VARIABLE probe_error)
+  if(probe_result)
+    file(WRITE "${probe_log}" "${probe_output}${probe_error}")
+    message(FATAL_ERROR
+      "The active generator and toolchain cannot configure a project at the "
+      "path depth required by the enabled bext dependencies.  Use a shorter "
+      "bext build directory and configure again.  If BRL-CAD manages bext, "
+      "shorten the BRL-CAD build directory.\n"
+      "Current bext build directory: ${CMAKE_BINARY_DIR}\n"
+      "Probe output: ${probe_log}")
+  endif()
+
+  file(REMOVE_RECURSE "${probe_source_dir}" "${probe_binary_dir}")
+endfunction(bext_check_external_project_path_viability)
+
 function(_bext_path_is_in_build_tree out path)
   if (NOT path)
     set(${out} FALSE PARENT_SCOPE)

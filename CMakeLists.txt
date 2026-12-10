@@ -896,6 +896,7 @@ endforeach()
 # while preserving the top-level configure metadata and install trees.
 ###############################################################################
 register_external_project_clean_targets()
+bext_check_external_project_path_viability()
 bext_configure_release_build()
 
 
