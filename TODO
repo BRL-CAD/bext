@@ -18,3 +18,15 @@ valid if one of their dependencies changes.  We need to:
     and linking to the correct versions.  We can't depend on third
     party build systems to reset everything correctly, so we need to
     start clean.
+
+Investigate a source-only CPython bootstrap using MinGW without requiring
+MSVC or a system Python.  Determine the smallest maintainable patch set,
+using upstream CPython and the MSYS2 packaging work as references, and add
+pure-MinGW isolation and build validation.
+
+Evaluate replacing the bundled zlib implementation across the full bext and
+BRL-CAD stack with zlib-ng in zlib compatibility mode.  Use its native symbol
+prefix support, retain an unmistakable local library name such as zlib_brl,
+and determine whether the current zlib header, CMake, discovery, and consumer
+patches can be deleted.  Validate the change with the complete bext, BRL-CAD,
+IBRT, and CPack acceptance cycle before changing the production provider.

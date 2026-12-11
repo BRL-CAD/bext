@@ -1,0 +1,91 @@
+diff --git a/Programs/python.c b/Programs/python.c
+index 84148f7..df3c31d 100644
+--- a/Programs/python.c
++++ b/Programs/python.c
+@@ -2,16 +2,46 @@
+ 
+ #include "Python.h"
+ 
++static void
++bext_initialize_config(PyConfig *config)
++{
++    PyConfig_InitIsolatedConfig(config);
++
++    // Build scripts must be able to import helpers beside the invoked script.
++    // The environment and user site remain disabled by the isolated defaults.
++    config->isolated = 0;
++    config->safe_path = 0;
++    config->parse_argv = 1;
++}
++
++static int
++bext_run(PyConfig *config, PyStatus status)
++{
++    if (!PyStatus_Exception(status)) {
++        status = Py_InitializeFromConfig(config);
++    }
++    PyConfig_Clear(config);
++
++    if (PyStatus_Exception(status)) {
++        Py_ExitStatusException(status);
++    }
++    return Py_RunMain();
++}
++
+ #ifdef MS_WINDOWS
+ int
+ wmain(int argc, wchar_t **argv)
+ {
+-    return Py_Main(argc, argv);
++    PyConfig config;
++    bext_initialize_config(&config);
++    return bext_run(&config, PyConfig_SetArgv(&config, argc, argv));
+ }
+ #else
+ int
+ main(int argc, char **argv)
+ {
+-    return Py_BytesMain(argc, argv);
++    PyConfig config;
++    bext_initialize_config(&config);
++    return bext_run(&config, PyConfig_SetBytesArgv(&config, argc, argv));
+ }
+ #endif
+diff --git a/PCbuild/python.vcxproj b/PCbuild/python.vcxproj
+index 4a99ffc..9f413b3 100644
+--- a/PCbuild/python.vcxproj
++++ b/PCbuild/python.vcxproj
+@@ -121,12 +121,14 @@
+   <ImportGroup Label="ExtensionTargets">
+     <Import Project="regen.targets" />
+   </ImportGroup>
+-  <Target Name="_TriggerPostRegen" AfterTargets="Build" DependsOnTargets="PostBuildRegen" />
++  <Target Name="_TriggerPostRegen" AfterTargets="Build" DependsOnTargets="PostBuildRegen"
++          Condition="'$(BextBootstrap)' != 'true'" />
+   <Target Name="GeneratePyBuildDirTxt" AfterTargets="Link">
+     <Message Text="Generating $(OutDir)pybuilddir.txt" />
+     <WriteLinesToFile File="$(OutDir)pybuilddir.txt" Lines="%0D%0A" Overwrite="true" />
+   </Target>
+-  <Target Name="ValidateUcrtbase" AfterTargets="AfterBuild" Condition="$(Configuration) != 'PGInstrument' and $(Platform) != 'ARM' and $(Platform) != 'ARM64'">
++  <Target Name="ValidateUcrtbase" AfterTargets="AfterBuild"
++          Condition="'$(BextBootstrap)' != 'true' and $(Configuration) != 'PGInstrument' and $(Platform) != 'ARM' and $(Platform) != 'ARM64'">
+     <PropertyGroup>
+       <UcrtName>ucrtbase</UcrtName>
+       <UcrtName Condition="'$(Configuration)' == 'Debug'">ucrtbased</UcrtName>
+diff --git a/PCbuild/pythoncore.vcxproj b/PCbuild/pythoncore.vcxproj
+--- a/PCbuild/pythoncore.vcxproj
++++ b/PCbuild/pythoncore.vcxproj
+@@ -725,9 +725,11 @@
+   <ImportGroup Label="ExtensionTargets">
+     <Import Project="regen.targets" />
+   </ImportGroup>
+-  <Target Name="_TriggerRegen" BeforeTargets="PrepareForBuild" DependsOnTargets="Regen" />
++  <Target Name="_TriggerRegen" BeforeTargets="PrepareForBuild" DependsOnTargets="Regen"
++          Condition="'$(BextBootstrap)' != 'true'" />
+ 
+-  <Target Name="_GetBuildInfo" BeforeTargets="PrepareForBuild">
++  <Target Name="_GetBuildInfo" BeforeTargets="PrepareForBuild"
++          Condition="'$(BextBootstrap)' != 'true'">
+     <PropertyGroup>
+       <GIT Condition="$(GIT) == ''">git</GIT>
+       <_GIT>$(GIT)</_GIT>
