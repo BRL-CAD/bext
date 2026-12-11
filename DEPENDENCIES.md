@@ -51,14 +51,14 @@ can be applied without the later art rendering enhancements.
 | `happly` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/happly) |
 | `icu` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/icu) |
 | `imath` | `USE_APPLESEED`, `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/Imath) |
-| `ispc` | `USE_OSPRAY` | `install` | `bison`, `flex`, `patch`, `llvm`, `m4`, `ncurses`, `zlib` | [repository](https://github.com/BRL-CAD/ispc) |
+| `ispc` | `USE_OSPRAY` | `install` | `bison`, `flex`, `patch`, `python`, `llvm`, `m4`, `ncurses`, `zlib` | [repository](https://github.com/BRL-CAD/ispc) |
 | `itk` | `USE_TCL` | `install` | `patch`, `tcl`, `tk` | [repository](https://github.com/BRL-CAD/itk) |
 | `iwidgets` | `USE_TCL` | `install` | `patch`, `itk` | [repository](https://github.com/BRL-CAD/iwidgets) |
 | `jpeg` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_GDAL` | `install` | `patch` | [repository](https://github.com/BRL-CAD/libjpeg-turbo) |
 | `lemon` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/lemon) |
 | `lief` | always considered | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/LIEF) |
 | `litehtml` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/litehtml) |
-| `llvm` | `USE_APPLESEED`, `USE_OSPRAY` | `install` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/llvm-project) |
+| `llvm` | `USE_APPLESEED`, `USE_OSPRAY` | `install` | `patch`, `python`, `ninja`, `zlib` | [repository](https://github.com/BRL-CAD/llvm-project) |
 | `lmdb` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/lmdb) |
 | `lz4` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/lz4) |
 | `m4` | `USE_OSPRAY` | `noinstall` | `bison`, `flex`, `patch` | [repository](https://github.com/BRL-CAD/m4.git) |
@@ -67,8 +67,9 @@ can be applied without the later art rendering enhancements.
 | `mmesh` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/mmesh.git) |
 | `ncurses` | `USE_OSPRAY` | `install` | `patch` | [repository](https://github.com/BRL-CAD/ncurses) |
 | `netpbm` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/netpbm) |
+| `ninja` | `USE_APPLESEED`, `USE_OSPRAY` | `noinstall` | — | [repository](https://github.com/BRL-CAD/ninja.git) |
 | `occt` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/Open-Cascade-SAS/OCCT) |
-| `oidn` | `USE_OSPRAY` | `install` | `ispc`, `onetbb` | [repository](https://github.com/BRL-CAD/oidn) |
+| `oidn` | `USE_OSPRAY` | `install` | `ispc`, `onetbb`, `python` | [repository](https://github.com/BRL-CAD/oidn) |
 | `onetbb` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/oneTBB) |
 | `opencolorio` | `USE_APPLESEED` | `install` | `expat`, `minizip-ng`, `imath`, `patch`, `pystring`, `yaml-cpp`, `zlib`, `zstd` | [repository](https://github.com/BRL-CAD/OpenColorIO) |
 | `opencv` | `USE_BRLCAD` | `install` | `patch`, `png`, `tiff`, `zlib` | [repository](https://github.com/BRL-CAD/opencv) |
@@ -89,6 +90,7 @@ can be applied without the later art rendering enhancements.
 | `proj` | `USE_GDAL` | `install` | `patch`, `sqlite3` | [repository](https://github.com/BRL-CAD/PROJ) |
 | `pugixml` | `USE_BRLCAD`, `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pugixml) |
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
+| `python` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
 | `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |
 | `regex` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/regex) |

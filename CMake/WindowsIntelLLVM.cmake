@@ -1,0 +1,57 @@
+# Intel's driver otherwise discovers Visual Studio's linker independently of
+# PATH. Load this before project() identifies the compiler: the later make-rule
+# override hook cannot affect identification or initial binutils discovery.
+if(NOT CMAKE_HOST_WIN32 OR (CMAKE_SYSTEM_NAME AND NOT CMAKE_SYSTEM_NAME STREQUAL "Windows"))
+  return()
+endif()
+set(bext_intel_compiler "${CMAKE_CXX_COMPILER}")
+if(NOT bext_intel_compiler)
+  set(bext_intel_compiler "${CMAKE_C_COMPILER}")
+endif()
+get_filename_component(bext_intel_name "${bext_intel_compiler}" NAME_WE)
+string(TOLOWER "${bext_intel_name}" bext_intel_name)
+if(bext_intel_name MATCHES "^(icx-cl|icx|icpx)$")
+  # Saved compiler information can restore old binutils during reconfiguration.
+  # Apply the selection again after that information has been loaded.
+  set(bext_intel_rules "${CMAKE_CURRENT_LIST_DIR}/WindowsIntelLLVMRules.cmake")
+  if(NOT CMAKE_USER_MAKE_RULES_OVERRIDE STREQUAL bext_intel_rules)
+    set(BEXT_INTEL_USER_MAKE_RULES_OVERRIDE "${CMAKE_USER_MAKE_RULES_OVERRIDE}")
+    set(CMAKE_USER_MAKE_RULES_OVERRIDE "${bext_intel_rules}")
+  endif()
+  if(BEXT_INTEL_USER_MAKE_RULES_OVERRIDE)
+    list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES BEXT_INTEL_USER_MAKE_RULES_OVERRIDE)
+    list(REMOVE_DUPLICATES CMAKE_TRY_COMPILE_PLATFORM_VARIABLES)
+  endif()
+  if(NOT IS_ABSOLUTE "${bext_intel_compiler}")
+    find_program(bext_intel_driver NAMES "${bext_intel_compiler}" NO_CACHE REQUIRED)
+    set(bext_intel_compiler "${bext_intel_driver}")
+  endif()
+  get_filename_component(bext_intel_directory "${bext_intel_compiler}" DIRECTORY)
+  set(bext_intel_LINKER lld-link.exe)
+  set(bext_intel_AR llvm-lib.exe)
+  foreach(tool LINKER AR)
+    find_program(bext_intel_${tool}_path NAMES "${bext_intel_${tool}}"
+      HINTS "${bext_intel_directory}/compiler" "${bext_intel_directory}"
+      NO_DEFAULT_PATH NO_CACHE REQUIRED)
+    set(CMAKE_${tool} "${bext_intel_${tool}_path}" CACHE FILEPATH "Intel LLVM ${tool}" FORCE)
+    set(CMAKE_${tool} "${bext_intel_${tool}_path}")
+  endforeach()
+  foreach(language C CXX)
+    # CMake's identification command does not consume the normal linker flags.
+    # This identification-only flag is supported by the minimum CMake version.
+    if(NOT "-fuse-ld=lld" IN_LIST CMAKE_${language}_COMPILER_ID_FLAGS_ALWAYS)
+      list(APPEND CMAKE_${language}_COMPILER_ID_FLAGS_ALWAYS -fuse-ld=lld)
+    endif()
+  endforeach()
+  foreach(kind EXE SHARED MODULE)
+    set(flag_variable "CMAKE_${kind}_LINKER_FLAGS")
+    if(DEFINED CACHE{${flag_variable}})
+      if(NOT "${${flag_variable}}" MATCHES "(^| )-fuse-ld=lld($| )")
+        set(${flag_variable} "${${flag_variable}} -fuse-ld=lld"
+          CACHE STRING "Flags used by the linker" FORCE)
+      endif()
+    elseif(NOT "${${flag_variable}_INIT}" MATCHES "(^| )-fuse-ld=lld($| )")
+      string(APPEND ${flag_variable}_INIT " -fuse-ld=lld")
+    endif()
+  endforeach()
+endif()

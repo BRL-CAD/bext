@@ -149,6 +149,7 @@ if (TK_DO_BUILD)
     endif ()
   endforeach ()
   git_submodule_init(tk unix/configure
+    INPUT_FILES ${BEXT_WINDOWS_PROBE_INPUTS}
     PATCH_FILES ${TK_PATCH_FILES}
     PATCH_COMMAND_VAR TK_PATCH_COMMAND)
   unset(TK_EXTRA_PATCH)
@@ -190,6 +191,7 @@ if (TK_DO_BUILD)
       BINARY_DIR "${TK_BIN_DIR}"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${TK_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       CONFIGURE_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/tk_configure.cmake
 
       # NOTE: Forcing -j on all sub-make calls to work around cmake+make
@@ -214,6 +216,7 @@ if (TK_DO_BUILD)
       ${TK_SOURCE_ARGUMENTS}
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${TK_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       CONFIGURE_COMMAND ""
       BINARY_DIR ${TK_SRC_DIR}/win
       BUILD_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/tk_build.cmake

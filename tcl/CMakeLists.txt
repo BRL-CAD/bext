@@ -148,7 +148,8 @@ if (ENABLE_TCL)
   endif ()
   if (WIN32)
     list(APPEND TCL_PATCH_FILES
-      "${CMAKE_CURRENT_SOURCE_DIR}/tcl_windows_build.patch")
+      "${CMAKE_CURRENT_SOURCE_DIR}/tcl_windows_build.patch"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tcl_itcl_windows_index.patch")
   endif ()
   if (MINGW)
     list(APPEND TCL_PATCH_FILES
@@ -192,6 +193,7 @@ if (ENABLE_TCL)
       "${CMAKE_CURRENT_SOURCE_DIR}/prepare_mingw.cmake"
       "${CMAKE_CURRENT_SOURCE_DIR}/package_manifest.uuid")
   endif ()
+  list(APPEND TCL_INPUT_FILES ${BEXT_WINDOWS_PROBE_INPUTS})
   git_submodule_init(tcl unix/configure
     PATCH_FILES ${TCL_PATCH_FILES}
     INPUT_FILES ${TCL_INPUT_FILES}
@@ -376,6 +378,7 @@ if (ENABLE_TCL)
       URL "${CMAKE_CURRENT_SOURCE_DIR}/tcl"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${TCL_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       ${TCL_SQLITE_SETUP_COMMANDS}
       ${TCL_PACKAGE_PRUNE_COMMANDS}
       ${TCL_PACKAGE_MANIFEST_SETUP_COMMANDS}
@@ -414,6 +417,7 @@ if (ENABLE_TCL)
       URL "${CMAKE_CURRENT_SOURCE_DIR}/tcl"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${TCL_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       ${TCL_SQLITE_SETUP_COMMANDS}
       ${TCL_PACKAGE_MANIFEST_SETUP_COMMANDS}
       ${TCL_PACKAGE_PRUNE_COMMANDS}

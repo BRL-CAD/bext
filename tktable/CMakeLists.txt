@@ -30,6 +30,7 @@ if (ENABLE_TKTABLE)
     "${CMAKE_CURRENT_SOURCE_DIR}/tktable_manifest.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/tktable_relocatable.patch")
   git_submodule_init(tktable configure
+    INPUT_FILES ${BEXT_WINDOWS_PROBE_INPUTS}
     PATCH_FILES ${TKTABLE_PATCH_FILES}
     PATCH_COMMAND_VAR TKTABLE_PATCH_COMMAND)
   RegisterDeps(TKTABLE)
@@ -85,6 +86,7 @@ if (ENABLE_TKTABLE)
     BINARY_DIR "${TKTABLE_BIN_DIR}"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     PATCH_COMMAND ${TKTABLE_PATCH_COMMAND}
+    ${BEXT_WINDOWS_PROBE_PATCH}
     CONFIGURE_COMMAND ${tktable_configure_command}
     BUILD_COMMAND ${tktable_build_command}
     INSTALL_COMMAND ${tktable_install_command}

@@ -271,7 +271,20 @@ endif (NOT isMultiConfig)
 # as Git Bash can reorder PATH while leaving Visual Studio's environment markers
 # intact.  The wrappers put Visual C++'s tools first so a POSIX utility named
 # link cannot shadow the Windows linker.
-if(MSVC)
+if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+  # The oneAPI shell already supplies Intel's required platform headers and
+  # libraries. Do not locate cl or reinitialize a different compiler's shell.
+  get_filename_component(BEXT_WINDOWS_MAKE_PATH "${CMAKE_C_COMPILER}" DIRECTORY)
+  string(APPEND BEXT_WINDOWS_MAKE_PATH ";${BEXT_WINDOWS_MAKE_PATH}/compiler")
+  get_filename_component(_bext_nmake_cc "${CMAKE_C_COMPILER}" NAME)
+  set(BEXT_WINDOWS_MAKE_COMPILER_ARGS
+    " CC=\\\"${_bext_nmake_cc} -fuse-ld=lld\\\" link32=lld-link.exe lib32=llvm-lib.exe")
+  set(BEXT_WINDOWS_ENVIRONMENT_COMMAND
+    "set \\\"BEXT_NMAKE_CC=${_bext_nmake_cc}\\\"\\nset \\\"BEXT_NMAKE_LINKER=lld-link.exe\\\"\\nset \\\"BEXT_NMAKE_LIBRARIAN=llvm-lib.exe\\\"")
+  set(BEXT_WINDOWS_PROBE_INPUTS "${CMAKE_SOURCE_DIR}/CMake/SelectWindowsProbeTools.cmake")
+  set(BEXT_WINDOWS_PROBE_PATCH COMMAND "${CMAKE_COMMAND}"
+    "-DSourceDirectory:PATH=<SOURCE_DIR>" -P "${BEXT_WINDOWS_PROBE_INPUTS}")
+elseif(MSVC)
 
   if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(BEXT_MSVC_TARGET_ARCH x64)
@@ -307,18 +320,22 @@ if(MSVC)
     endif(NOT EXISTS "${VCVARS_BAT}")
   endif(NOT EXISTS "${VCVARS_BAT}")
 
-  set(BEXT_MSVC_NMAKE_PATH "${BEXT_MSVC_COMPILER_BIN_DIR}")
-  set(BEXT_MSVC_NMAKE_COMPILER_ARG "")
-  if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
-    # Use Intel's compiler in the Tcl-family makefiles while keeping the
-    # Visual C++ SDK, linker, and resource tools on PATH.
-    get_filename_component(_bext_nmake_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-    get_filename_component(_bext_nmake_cc "${CMAKE_C_COMPILER}" NAME)
-    string(APPEND BEXT_MSVC_NMAKE_PATH ";${_bext_nmake_cc_dir}")
-    set(BEXT_MSVC_NMAKE_COMPILER_ARG " CC=${_bext_nmake_cc}")
-  endif()
+  set(BEXT_WINDOWS_MAKE_PATH "${BEXT_MSVC_COMPILER_BIN_DIR}")
+  set(BEXT_WINDOWS_MAKE_COMPILER_ARGS "")
+  set(BEXT_WINDOWS_ENVIRONMENT_COMMAND "call \\\"${VCVARS_BAT}\\\"")
 
-endif(MSVC)
+endif()
+
+# Native Tcl-family recipes use the NMake supplied by the required C++ tools.
+if(MSVC)
+  find_program(BEXT_WINDOWS_MAKE_EXECUTABLE NAMES nmake.exe
+    HINTS "${BEXT_MSVC_COMPILER_BIN_DIR}"
+      "$ENV{VCToolsInstallDir}/bin/Hostx64/x64" NO_CACHE)
+  if(NOT BEXT_WINDOWS_MAKE_EXECUTABLE)
+    message(FATAL_ERROR
+      "NMake from Microsoft C++ Build Tools is required for native Windows Tcl builds. Initialize the C++ tools and selected compiler environment before configuring.")
+  endif()
+endif()
 
 # If configurations change after a build has been performed, we don't
 # automatically scrub a pre-existing output directory to remove the files from
@@ -503,8 +520,33 @@ add_project(plief)
 # may be having on other external projects in other files.
 ###############################################################################
 
+include(CMake/BextBuildTools.cmake)
+set(bext_python_needed OFF)
+if(USE_APPLESEED OR USE_OSPRAY OR (USE_QT AND (QT_ADDITIONAL_MODULES OR ENABLE_PYTHON)))
+  set(bext_python_needed ON)
+  bext_select_build_tool(PYTHON)
+  if(ENABLE_PYTHON)
+    if(DISABLE_ZLIB OR (DEFINED ENABLE_ZLIB AND NOT ENABLE_ZLIB))
+      message(FATAL_ERROR "The private Python build requires bundled zlib")
+    endif()
+    set(ENABLE_ZLIB ON)
+  endif()
+endif()
+
 # zlib-ng compatibility compression/decompression library
 add_project(zlib-ng GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
+
+# Private Python interpreter used by dependency build systems
+if(bext_python_needed)
+  add_project(python GROUPS "APPLESEED;OSPRAY;QT")
+endif()
+unset(bext_python_needed)
+
+# Ninja build executor used by LLVM and other large dependency builds
+if(USE_APPLESEED OR USE_OSPRAY)
+  bext_select_build_tool(NINJA)
+endif()
+add_project(ninja GROUPS "APPLESEED;OSPRAY")
 
 # LLVM - code generation support, add it as EARLY as possible
 # https://llvm.org/

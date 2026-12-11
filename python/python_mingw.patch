@@ -1,0 +1,187 @@
+diff --git a/PC/pyconfig.h b/PC/pyconfig.h
+index b5069328..d28afea2 100644
+--- a/PC/pyconfig.h
++++ b/PC/pyconfig.h
+@@ -270,6 +270,13 @@ typedef int pid_t;
+ #define MS_WIN64
+ #endif
+ 
++#define Py_WINVER 0x0A00
++#define Py_NTDDI NTDDI_WIN10
++#define HAVE_INTPTR_T 1
++#define HAVE_UINTPTR_T 1
++#define PYD_PLATFORM_TAG "win_amd64"
++#define DONT_USE_SEH
++
+ #endif /* __MINGW32__*/
+ 
+ /* ------------------------------------------------------------------------*/
+@@ -375,7 +382,12 @@ Py_NO_ENABLE_SHARED to find out.  Also support MS_NO_COREDLL for b/w compat */
+ #       define SIZEOF_HKEY 8
+ #       define SIZEOF_SIZE_T 8
+ #       define ALIGNOF_SIZE_T 8
++#       ifdef __MINGW32__
++/* MinGW x64 aligns long double (and therefore max_align_t) to 16 bytes. */
++#       define ALIGNOF_MAX_ALIGN_T 16
++#       else
+ #       define ALIGNOF_MAX_ALIGN_T 8
++#       endif
+ /* configure.ac defines HAVE_LARGEFILE_SUPPORT iff
+    sizeof(off_t) > sizeof(long), and sizeof(long long) >= sizeof(off_t).
+    On Win64 the second condition is not true, but if fpos_t replaces off_t
+diff --git a/Include/pymacro.h b/Include/pymacro.h
+index c187aee2..622b2ff1 100644
+--- a/Include/pymacro.h
++++ b/Include/pymacro.h
+@@ -140,8 +140,8 @@
+ #if (defined(_Py_STDC_VERSION) && _Py_STDC_VERSION >= 201112L \
+      && !defined(__cplusplus) && !defined(_MSC_VER))
+ #  define Py_BUILD_ASSERT_EXPR(cond) \
+-    ((void)sizeof(struct { int dummy; _Static_assert(cond, #cond); }), \
+-     0)
++    (sizeof(struct { int dummy; _Static_assert(cond, #cond); }) - \
++     sizeof(int))
+ #else
+    /* Assert a build-time dependency, as an expression.
+     *
+diff --git a/Include/internal/pycore_time.h b/Include/internal/pycore_time.h
+index b671225c..24ba510c 100644
+--- a/Include/internal/pycore_time.h
++++ b/Include/internal/pycore_time.h
+@@ -59,7 +59,7 @@ extern "C" {
+ 
+ #include "pycore_runtime_structs.h" // _PyTimeFraction
+ 
+-#ifdef __clang__
++#if defined(__clang__) || defined(__GNUC__)
+ struct timeval;
+ #endif
+ 
+diff --git a/Include/internal/pycore_debug_offsets.h b/Include/internal/pycore_debug_offsets.h
+index 6e1eb573..a6e74e80 100644
+--- a/Include/internal/pycore_debug_offsets.h
++++ b/Include/internal/pycore_debug_offsets.h
+@@ -25,7 +25,10 @@ extern "C" {
+ 
+ // Please note that section names are truncated to eight bytes
+ // on Windows!
+-#if defined(MS_WINDOWS)
++#if defined(MS_WINDOWS) && defined(__GNUC__)
++#define _GENERATE_DEBUG_SECTION_WINDOWS(name) \
++   __attribute__((section(Py_STRINGIFY(name)), used))
++#elif defined(MS_WINDOWS)
+ #define _GENERATE_DEBUG_SECTION_WINDOWS(name)                       \
+    _Pragma(Py_STRINGIFY(section(Py_STRINGIFY(name), read, write))) \
+    __declspec(allocate(Py_STRINGIFY(name)))
+diff --git a/Include/internal/pycore_pythread.h b/Include/internal/pycore_pythread.h
+index 8457b073..cc9861c3 100644
+--- a/Include/internal/pycore_pythread.h
++++ b/Include/internal/pycore_pythread.h
+@@ -35,7 +35,8 @@ extern "C" {
+ #endif
+ 
+ 
+-#if defined(_POSIX_THREADS) || defined(HAVE_PTHREAD_STUBS)
++// MinGW dependency headers may advertise POSIX threads; honor the configured backend.
++#if !defined(NT_THREADS) && (defined(_POSIX_THREADS) || defined(HAVE_PTHREAD_STUBS))
+ #  define _USE_PTHREADS
+ #endif
+ 
+diff --git a/Include/internal/pycore_condvar.h b/Include/internal/pycore_condvar.h
+index 55271f0a..b1be61ff 100644
+--- a/Include/internal/pycore_condvar.h
++++ b/Include/internal/pycore_condvar.h
+@@ -8,7 +8,7 @@
+ #include "pycore_pythread.h"      // _POSIX_THREADS
+ 
+ 
+-#ifdef _POSIX_THREADS
++#if defined(_POSIX_THREADS) && !defined(NT_THREADS)
+ /*
+  * POSIX support
+  */
+diff --git a/Python/condvar.h b/Python/condvar.h
+index dcabed6d..5f7f0fe2 100644
+--- a/Python/condvar.h
++++ b/Python/condvar.h
+@@ -44,7 +44,7 @@
+ #include "pycore_pythread.h"      // _POSIX_THREADS
+ 
+ 
+-#ifdef _POSIX_THREADS
++#if defined(_POSIX_THREADS) && !defined(NT_THREADS)
+ /*
+  * POSIX support
+  */
+diff --git a/Modules/posixmodule.c b/Modules/posixmodule.c
+index f7b52dcb..7ebe5ef9 100644
+--- a/Modules/posixmodule.c
++++ b/Modules/posixmodule.c
+@@ -227,7 +227,7 @@
+ #endif
+ 
+ 
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) || defined(__MINGW32__)
+ #  ifdef HAVE_DIRECT_H
+ #    include <direct.h>
+ #  endif
+@@ -1801,7 +1801,8 @@ _Py_Sigset_Converter(PyObject *obj, void *addr)
+ */
+ #include <crt_externs.h>
+ #define USE_DARWIN_NS_GET_ENVIRON 1
+-#elif !defined(_MSC_VER) && (!defined(__WATCOMC__) || defined(__QNX__) || defined(__VXWORKS__))
++#elif !defined(_MSC_VER) && !defined(__MINGW32__) && \
++    (!defined(__WATCOMC__) || defined(__QNX__) || defined(__VXWORKS__))
+ extern char **environ;
+ #endif /* !_MSC_VER */
+ 
+@@ -5729,7 +5730,7 @@ os__path_splitroot_impl(PyObject *module, path_t *path)
+ /*[clinic end generated code: output=ab7f1a88b654581c input=d356de1edb6050a2]*/
+ {
+     wchar_t *buffer;
+-    wchar_t *end;
++    const wchar_t *end;
+     PyObject *result = NULL;
+     HRESULT ret;
+ 
+diff --git a/Modules/timemodule.c b/Modules/timemodule.c
+index 0005974b..894c6e61 100644
+--- a/Modules/timemodule.c
++++ b/Modules/timemodule.c
+@@ -41,7 +41,7 @@
+ #  include <sanitizer/msan_interface.h>
+ #endif
+ 
+-#ifdef _MSC_VER
++#if defined(_MSC_VER) || defined(__MINGW32__)
+ #  define _Py_timezone _timezone
+ #  define _Py_daylight _daylight
+ #  define _Py_tzname _tzname
+diff --git a/Modules/hmacmodule.c b/Modules/hmacmodule.c
+index a76a7056..6a41f4e4 100644
+--- a/Modules/hmacmodule.c
++++ b/Modules/hmacmodule.c
+@@ -25,6 +25,9 @@
+  * should be delegated to https://github.com/python/cpython/pull/125011.
+  */
+ #if defined(__x86_64__) && defined(__GNUC__)
++#  ifdef __MINGW32__
++#    include <intrin.h>
++#  endif
+ #  include <cpuid.h>
+ #elif defined(_M_X64)
+ #  include <intrin.h>
+diff --git a/Modules/_sysconfig.c b/Modules/_sysconfig.c
+index ff227396..3235d31d 100644
+--- a/Modules/_sysconfig.c
++++ b/Modules/_sysconfig.c
+@@ -93,7 +93,7 @@ _sysconfig_get_platform_impl(PyObject *module)
+ /*[clinic end generated code: output=4ecbbe2b77633f3e input=c0b43abda44f9a01]*/
+ {
+ #ifdef MS_WIN64
+-#  if defined(_M_X64) || defined(_M_AMD64)
++#  if defined(_M_X64) || defined(_M_AMD64) || defined(__x86_64__)
+ #    define SYSCONFIG_PLATFORM "win-amd64"
+ #  elif defined(_M_ARM64)
+ #    define SYSCONFIG_PLATFORM "win-arm64"

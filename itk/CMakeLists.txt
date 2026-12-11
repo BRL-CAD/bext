@@ -45,7 +45,8 @@ if (ENABLE_ITK)
   endif ()
   git_submodule_init(itk configure
     PATCH_FILES ${ITK_PATCH_FILES}
-    INPUT_FILES "${CMAKE_CURRENT_LIST_FILE}" "${CMAKE_CURRENT_SOURCE_DIR}/itk_apply_patch.cmake")
+    INPUT_FILES "${CMAKE_CURRENT_LIST_FILE}" "${CMAKE_CURRENT_SOURCE_DIR}/itk_apply_patch.cmake"
+      ${BEXT_WINDOWS_PROBE_INPUTS})
   if (BEXT_TCL_ENABLE_DOCS)
     bext_component_manpage_ownership(itk "${CMAKE_CURRENT_SOURCE_DIR}/itk/doc/*.n")
   endif ()
@@ -87,6 +88,7 @@ if (ENABLE_ITK)
       URL "${CMAKE_CURRENT_SOURCE_DIR}/itk"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${ITK_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/manifest.uuid <SOURCE_DIR>/manifest.uuid
       COMMAND ${CMAKE_COMMAND} -E make_directory <SOURCE_DIR>/tclconfig
       COMMAND ${CMAKE_COMMAND} -E copy ${BEXT_ITCL_BUNDLED_SOURCE_DIR}/tclconfig/install-sh <SOURCE_DIR>/tclconfig/install-sh
@@ -110,6 +112,7 @@ if (ENABLE_ITK)
       URL "${CMAKE_CURRENT_SOURCE_DIR}/itk"
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       PATCH_COMMAND ${ITK_PATCH_COMMAND}
+      ${BEXT_WINDOWS_PROBE_PATCH}
       COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/manifest.uuid <SOURCE_DIR>/manifest.uuid
       COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_CURRENT_SOURCE_DIR}/targets.vc <SOURCE_DIR>/win/targets.vc
       COMMAND ${CMAKE_COMMAND} -E make_directory <SOURCE_DIR>/tclconfig

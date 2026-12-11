@@ -8,6 +8,9 @@ list(PREPEND QT_EXTRA_PATCHES
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_freebsd.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_framework_headers.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_CVE-2026-105924.patch")
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+  list(APPEND QT_EXTRA_PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/qt_intelllvm_mkspec.patch")
+endif()
 list(REMOVE_DUPLICATES QT_EXTRA_PATCHES)
 set(QT_XMIN_ROOT "" CACHE PATH "Installed Xmin SDK used by bundled Qt6")
 
@@ -140,6 +143,12 @@ if (ENABLE_QT)
   endif ()
 
   list(APPEND Qt6_DEPENDS ${QT_ADDITIONAL_MODULE_DEPENDENCIES})
+  if(QT_ADDITIONAL_MODULES)
+    list(APPEND Qt6_DEPENDS PYTHON)
+  endif()
+  if(TARGET NINJA_BLD)
+    list(APPEND Qt6_DEPENDS NINJA)
+  endif()
   RegisterDeps(Qt6)
 
   include("${CMAKE_CURRENT_SOURCE_DIR}/qt_dependencies.cmake")
@@ -200,7 +209,7 @@ if (ENABLE_QT)
   bext_text_file_hash(qt_runtime_script_hash
     "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake")
   string(SHA256 QT_CONFIG_SIGNATURE
-    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}")
+    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}|${NINJA_EXECUTABLE}")
 
   set(QT_SOURCE_ARGUMENTS SOURCE_DIR "${QT_SOURCE_DIR}")
   if (QT_EXTRA_PATCHES)
@@ -271,6 +280,7 @@ if (ENABLE_QT)
     -DQT_BUILD_EXAMPLES=OFF
     -DQT_BUILD_TESTS=OFF
     -DQT_BUILD_DOCS=OFF
+    -DQT_GENERATE_SBOM=OFF
     -DFEATURE_developer_build=OFF
     $<$<BOOL:${QT_XMIN_ENABLED}>:-DXmin_DIR=${QT_XMIN_DIR}>
     -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
@@ -342,6 +352,7 @@ if (ENABLE_QT)
       ${patch_arguments}
       CMAKE_GENERATOR Ninja
       CMAKE_ARGS
+      $<$<BOOL:${NINJA_EXECUTABLE}>:-DCMAKE_MAKE_PROGRAM=${NINJA_EXECUTABLE}>
       -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
       -DQt6_DIR=${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}/cmake/Qt6
       -DQt6_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}
@@ -352,6 +363,7 @@ if (ENABLE_QT)
       -DQT_BUILD_DOCS=OFF
       -DQT_GENERATE_SBOM=OFF
       -DFEATURE_developer_build=OFF
+      -DPython3_EXECUTABLE:FILEPATH=${Python3_EXECUTABLE}
       -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
       -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}
       -DCMAKE_INSTALL_PREFIX=${CMAKE_BUNDLE_INSTALL_PREFIX}

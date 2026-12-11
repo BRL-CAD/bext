@@ -1,0 +1,16 @@
+diff --git a/pkgs/itcl4.3.7/win/makefile.vc b/pkgs/itcl4.3.7/win/makefile.vc
+--- a/pkgs/itcl4.3.7/win/makefile.vc
++++ b/pkgs/itcl4.3.7/win/makefile.vc
+@@ -83,10 +83,10 @@ if {![package vsatisfies [package provide Tcl] 8.6-]} {return}
+ 
+ if {[package vsatisfies [package provide Tcl] 9.0]} {
+     package ifneeded itcl $(DOTVERSION) \
+-	    [list load [file join $$dir tcl9itcl$(VERSION).dll] Itcl]
++	    [list load [file join $$dir $(PRJLIBNAME9)] Itcl]
+ } else {
+     package ifneeded itcl $(DOTVERSION) \
+-	    [list load [file join $$dir itcl$(VERSION)$(SUFX).dll] Itcl]
++	    [list load [file join $$dir $(PRJLIBNAME8)] Itcl]
+ }
+ package ifneeded Itcl $(DOTVERSION) [list package require -exact itcl $(DOTVERSION)]
+ <<

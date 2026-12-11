@@ -1,0 +1,75 @@
+name: Source bootstrap
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            launcher: ./bext-cmake.sh
+            test_target: test
+          - runner: macos-26
+            launcher: ./bext-cmake.sh
+            test_target: test
+          - runner: windows-2025
+            launcher: ./bext-cmake.cmd
+            test_target: RUN_TESTS
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Bootstrap CMake and configure all groups
+        run: ${{ matrix.launcher }} --preset everything -B build -DGIT_SHALLOW_CLONE=ON
+      - name: Reuse CMake offline and build the private tools
+        env:
+          BEXT_BOOTSTRAP_OFFLINE: 'ON'
+        run: ${{ matrix.launcher }} --build build --config Release --target PYTHON_BLD-install NINJA_BLD-install PNG_BLD-install TCL_BLD-install
+      - name: Check the installed libraries
+        env:
+          CTEST_OUTPUT_ON_FAILURE: '1'
+        run: |
+          ${{ matrix.launcher }} -S zlib-ng/tests -B consumer -DZLIB_ROOT="${{ github.workspace }}/build/install"
+          ${{ matrix.launcher }} --build consumer --config Release
+          ${{ matrix.launcher }} --build consumer --config Release --target ${{ matrix.test_target }}
+      - name: Check recursive NMake tool selection
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $sourceRoot = $PWD.Path.Replace('\', '/')
+          ./bext-cmake.ps1 "-DSOURCE_ROOT=$sourceRoot" `
+            "-DTEST_ROOT=$sourceRoot/build/nmake-tools-test" `
+            -P tcl/tests/TestNmakeTools.cmake
+
+  mingw:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: >-
+            git make mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
+      - name: Bootstrap Python and Ninja from source
+        env:
+          CMAKE_GENERATOR: Ninja
+        run: |
+          ./bext-cmake.sh --preset everything -G Ninja -B build -DGIT_SHALLOW_CLONE=ON
+          ./bext-cmake.sh --build build --target PYTHON_BLD-install NINJA_BLD-install
+          ./bext-cmake.sh -DPython3_EXECUTABLE="$PWD/build/noinstall/python/python.exe" -P python/TestPythonIsolation.cmake
+          version=$(awk '$1 == "version" { print $2 }' bootstrap/CMakeSource.txt)
+          platform=$(printf '%s' "$(uname -s)-$(uname -m)" | tr '[:upper:]/' '[:lower:]-')
+          export PATH="$PWD/out/bootstrap-tools/cmake-$version-$platform/bin:$PATH"
+          build/noinstall/python/python.exe CMake/tests/test_bootstrap.py
+          build/noinstall/bin/ninja.exe --version
