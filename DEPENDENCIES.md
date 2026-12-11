@@ -67,6 +67,7 @@ can be applied without the later art rendering enhancements.
 | `mmesh` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/mmesh.git) |
 | `ncurses` | `USE_OSPRAY` | `install` | `patch` | [repository](https://github.com/BRL-CAD/ncurses) |
 | `netpbm` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/netpbm) |
+| `ninja` | `USE_APPLESEED`, `USE_OSPRAY` | `noinstall` | `python` | [repository](https://github.com/BRL-CAD/ninja.git) |
 | `occt` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/Open-Cascade-SAS/OCCT) |
 | `oidn` | `USE_OSPRAY` | `install` | `ispc`, `onetbb` | [repository](https://github.com/BRL-CAD/oidn) |
 | `onetbb` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/oneTBB) |
@@ -89,6 +90,7 @@ can be applied without the later art rendering enhancements.
 | `proj` | `USE_GDAL` | `install` | `patch`, `sqlite3` | [repository](https://github.com/BRL-CAD/PROJ) |
 | `pugixml` | `USE_BRLCAD`, `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pugixml) |
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
+| `python` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
 | `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |
 | `regex` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/regex) |

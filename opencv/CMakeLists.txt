@@ -98,6 +98,7 @@ if (ENABLE_OPENCV)
     -DBUILD_opencv_python3=OFF
     -DBUILD_opencv_python_bindings_generator=OFF
     -DBUILD_opencv_python_tests=OFF
+    -DOPENCV_PYTHON_SKIP_DETECTION=ON
     -DBUILD_opencv_stitching=ON
     -DBUILD_opencv_ts=OFF
     -DBUILD_opencv_video=OFF

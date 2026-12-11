@@ -356,3 +356,16 @@
 [submodule "adaptagrams/adaptagrams"]
 	path = adaptagrams/adaptagrams
 	url = https://github.com/BRL-CAD/adaptagrams.git
+[submodule "python/cpython"]
+	ignore = dirty
+	shallow = true
+	path = python/cpython
+	url = https://github.com/BRL-CAD/cpython.git
+[submodule "zlib-ng/zlib-ng"]
+	path = zlib-ng/zlib-ng
+	url = https://github.com/zlib-ng/zlib-ng.git
+	ignore = dirty
+	shallow = true
+[submodule "ninja/ninja"]
+	path = ninja/ninja
+	url = https://github.com/BRL-CAD/ninja.git

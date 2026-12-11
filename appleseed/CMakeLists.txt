@@ -40,6 +40,9 @@ if (ENABLE_APPLESEED)
     # default flags, including Windows C++ exception handling.
     list(APPEND APPLESEED_CXX_FLAGS_ARGS
       -DCMAKE_CXX_FLAGS_INIT:STRING=-fno-strict-aliasing)
+  elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    list(APPEND APPLESEED_CXX_FLAGS_ARGS
+      -DCMAKE_CXX_FLAGS_INIT:STRING=/utf-8)
   endif ()
 
   ExternalProject_Add(APPLESEED_BLD
