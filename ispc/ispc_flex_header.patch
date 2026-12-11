@@ -1,6 +1,8 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 84f9f04..8597ea7 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -359,15 +359,18 @@
+@@ -365,15 +365,18 @@ find_package(FLEX 2.6 REQUIRED)
      if (FLEX_FOUND)
          set(FLEX_INPUT  src/lex.ll)
          set(FLEX_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${CMAKE_CFG_INTDIR}/lex.cpp)
@@ -19,8 +21,8 @@
 +        add_custom_target(generate-lexer DEPENDS ${FLEX_OUTPUT} ${FLEX_HEADER})
      endif()
  
- if (NOT X86_ENABLED AND NOT ARM_ENABLED AND NOT RISCV_ENABLED AND NOT WASM_ENABLED AND NOT XE_ENABLED)
-@@ -1008,13 +1011,19 @@
+ if (NOT X86_ENABLED AND NOT ARM_ENABLED AND NOT RISCV_ENABLED AND NOT PPC64_ENABLED AND NOT WASM_ENABLED AND NOT XE_ENABLED)
+@@ -1038,13 +1041,19 @@ configure_ispc_obj(common)
  
  add_library(frontend OBJECT EXCLUDE_FROM_ALL ${FRONTEND_SOURCES})
  configure_ispc_obj(frontend)
@@ -42,6 +44,8 @@
  endif()
  
  # builtin target is created in GenerateBuiltins.cmake
+diff --git a/src/module.cpp b/src/module.cpp
+index df08e03..31cea8f 100644
 --- a/src/module.cpp
 +++ b/src/module.cpp
 @@ -16,6 +16,10 @@
@@ -55,7 +59,7 @@
  #include "opt.h"
  #include "stmt.h"
  #include "sym.h"
-@@ -330,12 +331,7 @@
+@@ -344,12 +348,7 @@ Module::~Module() {
      }
  }
  

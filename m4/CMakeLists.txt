@@ -10,11 +10,7 @@ endif ()
 set(ENABLE_M4 "${ENABLE_M4}" CACHE BOOL "Enable portable m4 build")
 
 if (ENABLE_M4)
-  git_submodule_init(m4 LICENSE
-    PATCH_FILES
-      "${CMAKE_CURRENT_SOURCE_DIR}/m4_windows.patch"
-      "${CMAKE_CURRENT_SOURCE_DIR}/m4_strlcpy.patch"
-    PATCH_COMMAND_VAR M4_PATCH_COMMAND)
+  git_submodule_init(m4 LICENSE)
 
   RegisterDeps(M4)
 
@@ -42,7 +38,6 @@ if (ENABLE_M4)
   ExternalProject_Add(M4_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/m4"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    PATCH_COMMAND ${M4_PATCH_COMMAND}
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     -DOM4_PROGRAM_NAME=m4

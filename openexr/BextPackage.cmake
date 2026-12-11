@@ -2,9 +2,9 @@ bext_package(openexr OUTPUT install GROUPS APPLESEED BRLCAD)
 
 bext_sbom_component("openexr/openexr"
   UPSTREAM_URL "https://github.com/AcademySoftwareFoundation/openexr"
-  VERSION "3.5.3"
-  PURL "pkg:github/AcademySoftwareFoundation/openexr@v3.5.3"
-  CPE "cpe:2.3:a:openexr:openexr:3.5.3:-:*:*:*:*:*:*"
+  VERSION "3.5.5"
+  PURL "pkg:github/AcademySoftwareFoundation/openexr@v3.5.5"
+  CPE "cpe:2.3:a:openexr:openexr:3.5.5:-:*:*:*:*:*:*"
   CPE_STATUS "NVD_EXACT"
   LICENSE "BSD-3-Clause"
   LICENSE_FILE "LICENSE.md"

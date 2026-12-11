@@ -1,0 +1,36 @@
+diff --git a/src/express/CMakeLists.txt b/src/express/CMakeLists.txt
+--- a/src/express/CMakeLists.txt
++++ b/src/express/CMakeLists.txt
+@@ -6,8 +6,31 @@
+ # Depending on whether we're using pre-generated sources or building them on
+ # the fly, set up targets and source lists.
+ if(SC_GENERATE_LP_SOURCES)
++  execute_process(
++    COMMAND "${LEMON_EXECUTABLE}" -x
++    RESULT_VARIABLE _lemon_result
++    OUTPUT_QUIET
++    ERROR_VARIABLE _lemon_error
++    )
++  if(NOT _lemon_result STREQUAL "0")
++    message(FATAL_ERROR "Failed to run Lemon (${_lemon_result}): ${_lemon_error}")
++  endif()
++
++  # Preserve early syntax-error detection where supported. Newer Lemon
++  # versions always compress tables and reject -c. Probe without caching
++  # so changing the selected executable also updates the parser flags.
++  execute_process(
++    COMMAND "${LEMON_EXECUTABLE}" -c -x
++    RESULT_VARIABLE _lemon_c_result
++    OUTPUT_QUIET ERROR_QUIET
++    )
++  set(_exp_parser_flags "-p")
++  if(_lemon_c_result STREQUAL "0")
++    string(APPEND _exp_parser_flags " -c")
++  endif()
++
+   LEMON_TARGET(ExpParser expparse.y expparse.c
+-    COMPILE_FLAGS "-p -c"
++    COMPILE_FLAGS "${_exp_parser_flags}"
+     DEFINES_FILE "expparse.h"
+     )
+   PERPLEX_TARGET(ExpScanner expscan.l)

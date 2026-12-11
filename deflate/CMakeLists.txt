@@ -3,10 +3,7 @@ bext_enable(DEFLATE)
 
 if (ENABLE_DEFLATE)
 
-  set(DEFLATE_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/deflate.patch")
-  git_submodule_init(libdeflate CMakeLists.txt
-    PATCH_FILES ${DEFLATE_PATCH_FILES}
-    PATCH_COMMAND_VAR DEFLATE_PATCH_COMMAND)
+  git_submodule_init(libdeflate CMakeLists.txt)
 
   RegisterDeps(DEFLATE)
   bext_component_ownership(deflate
@@ -19,7 +16,6 @@ if (ENABLE_DEFLATE)
   ExternalProject_Add(DEFLATE_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/libdeflate"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    PATCH_COMMAND ${DEFLATE_PATCH_COMMAND}
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     -DLIBDEFLATE_BUILD_GZIP=OFF

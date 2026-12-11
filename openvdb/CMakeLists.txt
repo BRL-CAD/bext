@@ -15,7 +15,14 @@ if (ENABLE_OPENVDB)
   # BRL-CAD uses a small subset of the tool templates OpenVDB can precompile.
   option(OPENVDB_EXPLICIT_INSTANTIATION "Precompile OpenVDB tool templates where supported" OFF)
 
-  git_submodule_init(openvdb CMakeLists.txt)
+  set(OPENVDB_PATCH_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_zstd_config.patch")
+  set(OPENVDB_CMAKE_MODULES
+    "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake")
+  git_submodule_init(openvdb CMakeLists.txt
+    PATCH_FILES ${OPENVDB_PATCH_FILES}
+    INPUT_FILES ${OPENVDB_CMAKE_MODULES}
+    PATCH_COMMAND_VAR OPENVDB_PATCH_COMMAND)
 
   RegisterDeps(OPENVDB)
   bext_tbb_find_args(TBB_FIND_ARGS)
@@ -26,7 +33,8 @@ if (ENABLE_OPENVDB)
   ExternalProject_Add(OPENVDB_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/openvdb"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    PATCH_COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/cmake/FindZLIB.cmake
+    PATCH_COMMAND ${OPENVDB_PATCH_COMMAND}
+    COMMAND ${CMAKE_COMMAND} -E copy ${OPENVDB_CMAKE_MODULES} "<SOURCE_DIR>/cmake/"
     CMAKE_ARGS
     -DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON
     -DMIN_VER_CMAKE=3.19
@@ -37,6 +45,7 @@ if (ENABLE_OPENVDB)
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
     $<$<BOOL:${ZLIB_TARGET}>:-DZLIB_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}>
+    $<$<BOOL:${ZSTD_TARGET}>:-Dzstd_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}>
     ${TBB_FIND_ARGS}
     -DBIN_DIR=${BIN_DIR}
     -DLIB_DIR=${LIB_DIR}

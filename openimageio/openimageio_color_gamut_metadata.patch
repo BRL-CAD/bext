@@ -89,14 +89,10 @@ diff -Naur oiio/src/libOpenImageIO/color_ocio.cpp OPENIMAGEIO_BLD/src/libOpenIma
 diff -Naur oiio/src/libOpenImageIO/color_test.cpp OPENIMAGEIO_BLD/src/libOpenImageIO/color_test.cpp
 --- oiio/src/libOpenImageIO/color_test.cpp	1970-01-01 00:00:00.000000000 +0000
 +++ OPENIMAGEIO_BLD/src/libOpenImageIO/color_test.cpp	1970-01-01 00:00:00.000000000 +0000
-@@ -142,6 +142,41 @@
-         for (size_t c = 3; c < std::size(pixel); ++c)
-             OIIO_CHECK_EQUAL(actual[c], pixel[c]);
-     }
-+}
-+
-+
-+
+@@ -309,7 +309,42 @@
+ 
+ 
+ 
 +static void
 +test_colorconvert_updates_gamut_metadata()
 +{
@@ -128,13 +124,17 @@ diff -Naur oiio/src/libOpenImageIO/color_test.cpp OPENIMAGEIO_BLD/src/libOpenIma
 +    back.getpixel(0, 0, actual);
 +    for (size_t c = 0; c < std::size(pixel); ++c)
 +        OIIO_CHECK_EQUAL_THRESH(actual[c], pixel[c], 1e-5f);
- }
- 
- 
-@@ -570,6 +605,7 @@
++}
++
++
++
+ static void
+ test_interop_identities_conversion()
+ {
+     // A color interop ID the config doesn't define converts through OIIO's
+@@ -539,5 +573,6 @@
      test_Rec709_conversion();
      test_linear_display_cicp();
-     test_colorconvert_preserves_auxiliary_channels();
 +    test_colorconvert_updates_gamut_metadata();
      test_colorspace_interop_metadata();
      test_interop_identities_conversion();

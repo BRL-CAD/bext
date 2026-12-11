@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 042e6dd..0d3a2ca 100644
+index 84f9f04..446b7c9 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -312,6 +312,7 @@ endif()
+@@ -318,6 +318,7 @@ endif()
  
  set(BITCODE2CPP "${CMAKE_CURRENT_SOURCE_DIR}/scripts/bitcode2cpp.py")
  
@@ -10,27 +10,16 @@ index 042e6dd..0d3a2ca 100644
  list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/ispcrt/cmake)
  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FixWindowsPath.cmake)
  include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Git.cmake)
-@@ -805,9 +806,18 @@
-     list(APPEND LINK_OPTIONS_PRIVATE /DYNAMICBASE)
-     # Control flow guard
+@@ -839,7 +840,7 @@ if (WIN32)
      list(APPEND LINK_OPTIONS_PRIVATE /GUARD:CF)
      # When resolving statically linked import dependencies of the module, limit
      # the module search path to %windows%\system32 directory only.
 -    list(APPEND LINK_OPTIONS_PRIVATE /DEPENDENTLOADFLAG:0x800)
-+    # bext: apply this loader hardening only to non-Debug builds.  A Debug ispc
-+    # depends on the debug CRT DLLs (ucrtbased/msvcp140d/vcruntime140d/
-+    # vcruntime140_1d), which are never present in system32.  Under
-+    # /DEPENDENTLOADFLAG:0x800 the loader searches only system32 and cannot find
-+    # them, so ispc-slim.exe fails to start (exit 0xC0000135) when it is run
-+    # during the build to generate the stdlib bitcode.
-+    string(TOUPPER "${CMAKE_BUILD_TYPE}" ISPC_BEXT_BUILD_TYPE_UC)
-+    if (NOT ISPC_BEXT_BUILD_TYPE_UC STREQUAL "DEBUG")
-+        list(APPEND LINK_OPTIONS_PRIVATE /DEPENDENTLOADFLAG:0x800)
-+    endif()
++    list(APPEND LINK_OPTIONS_PRIVATE "$<$<NOT:$<CONFIG:Debug>>:/DEPENDENTLOADFLAG:0x800>")
      if (MSVC AND NOT CMAKE_BUILD_TYPE STREQUAL "DEBUG" )
          list(APPEND LINK_OPTIONS_PUBLIC /OPT:REF /OPT:ICF)
      endif()
-@@ -846,6 +847,10 @@ if (NOT WIN32 AND NOT APPLE)
+@@ -878,6 +879,10 @@ if (NOT WIN32 AND NOT APPLE)
      list(APPEND LINK_LIBRARIES "-Wl,--start-group")
  endif()
  
@@ -41,28 +30,12 @@ index 042e6dd..0d3a2ca 100644
  # Link against Clang libraries
  foreach(clangLib ${CLANG_LIBRARY_LIST})
      # Preferred way to build ISPC is to link it with individual clang static
-
-diff --git a/src/util.cpp b/src/util.cpp
---- a/src/util.cpp
-+++ b/src/util.cpp
-@@ -48,10 +48,8 @@
- // Provide own definition of std::__libcpp_verbose_abort to avoid missing symbols error on macOS with old
- // system libc++.1.dylib. The symbol is there for macOS 13 Ventura and later, but not macOS 12 and earlier.
- // See #3071 for more details.
--void std::__libcpp_verbose_abort(char const *format, ...)
--#if ISPC_LLVM_VERSION >= ISPC_LLVM_20_0
--    noexcept
--#endif
-+// Match the host libc++ declaration rather than the linked LLVM version.
-+void std::__libcpp_verbose_abort(char const *format, ...) noexcept(noexcept(std::__libcpp_verbose_abort("%s", format)))
- {
-     va_list list;
-     va_start(list, format);
 diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
+index e673e74..424e1c2 100644
 --- a/cmake/GenerateBuiltins.cmake
 +++ b/cmake/GenerateBuiltins.cmake
-@@ -357,7 +357,7 @@ function(builtin_xe_to_cpp os)
-
+@@ -376,7 +376,7 @@ function(builtin_xe_to_cpp os)
+ 
      add_custom_command(
          OUTPUT ${bc}
 -        COMMAND cat ${input} | \"${LLVM_AS_EXECUTABLE}\" -o ${bc}

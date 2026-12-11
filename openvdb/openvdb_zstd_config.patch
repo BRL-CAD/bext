@@ -1,0 +1,18 @@
+diff --git a/openvdb/openvdb/CMakeLists.txt b/openvdb/openvdb/CMakeLists.txt
+--- a/openvdb/openvdb/CMakeLists.txt
++++ b/openvdb/openvdb/CMakeLists.txt
+@@ -136,7 +136,13 @@ if(USE_IMATH_HALF)
+ endif()
+ 
+ if(USE_ZSTD)
+-  find_package(Zstd ${MINIMUM_ZSTD_VERSION} REQUIRED)
++  find_package(zstd ${MINIMUM_ZSTD_VERSION} CONFIG REQUIRED)
++  if(NOT TARGET zstd::libzstd)
++    message(FATAL_ERROR "The zstd package does not provide zstd::libzstd")
++  endif()
++  if(NOT TARGET Zstd::zstd)
++    add_library(Zstd::zstd ALIAS zstd::libzstd)
++  endif()
+ endif()
+ 
+ if(USE_ZLIB)

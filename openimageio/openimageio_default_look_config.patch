@@ -47,9 +47,8 @@ diff -Naur oiio/src/libOpenImageIO/color_test.cpp OPENIMAGEIO_BLD/src/libOpenIma
  test_colorspace_interop_metadata()
  {
      ImageSpec spec;
-@@ -606,6 +624,7 @@
+@@ -574,5 +592,6 @@
      test_linear_display_cicp();
-     test_colorconvert_preserves_auxiliary_channels();
      test_colorconvert_updates_gamut_metadata();
 +    test_ociolook_default_config();
      test_colorspace_interop_metadata();

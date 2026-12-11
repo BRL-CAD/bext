@@ -1,7 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 84f9f04..6a6ba6f 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -802,7 +802,9 @@
+@@ -833,7 +833,9 @@ endif()
  list(APPEND LINK_OPTIONS_PRIVATE)
  list(APPEND LINK_OPTIONS_PUBLIC)
  # Link options
@@ -12,7 +13,7 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
      list(APPEND LINK_OPTIONS_PRIVATE /DYNAMICBASE)
      # Control flow guard
      list(APPEND LINK_OPTIONS_PRIVATE /GUARD:CF)
-@@ -851,7 +853,7 @@
+@@ -873,7 +875,7 @@ endif()
  
  
  list(APPEND LINK_LIBRARIES)
@@ -21,7 +22,7 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
      # To resolve circular dependencies between libraries use --start-group/--end-group
      list(APPEND LINK_LIBRARIES "-Wl,--start-group")
  endif()
-@@ -888,7 +890,7 @@
+@@ -907,7 +909,7 @@ if (XE_ENABLED)
      list(APPEND LINK_LIBRARIES ${XE_LIBRARY_FULL_PATH_LIST})
  endif()
  
@@ -31,9 +32,10 @@ diff --git a/CMakeLists.txt b/CMakeLists.txt
  endif()
  
 diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
+index e673e74..036c299 100644
 --- a/cmake/GenerateBuiltins.cmake
 +++ b/cmake/GenerateBuiltins.cmake
-@@ -189,7 +189,11 @@
+@@ -203,7 +203,11 @@ function (get_target_flags os arch out)
      set(fpic "")
      set(debian_triple)
      if (${os} STREQUAL "windows")
@@ -46,14 +48,12 @@ diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
      elseif (${os} STREQUAL "linux")
          if (${arch} STREQUAL "i686" OR ${arch} STREQUAL "x86_64" OR ${arch} STREQUAL "aarch64")
              set(triple ${arch}-unknown-linux-gnu)
-@@ -227,7 +231,16 @@
+@@ -244,7 +248,14 @@ function (get_target_flags os arch out)
      # Determine include path
      if (WIN32)
          if (${os} STREQUAL "windows")
 -            set(include "")
 +            if (MINGW)
-+                # Use the host toolchain's CRT when generating Windows bitcode
-+                # with the separately installed Clang, also for other CPUs.
 +                find_path(ISPC_MINGW_CRT_INCLUDE _mingw.h
 +                    PATHS ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES}
 +                    NO_DEFAULT_PATH REQUIRED)
@@ -64,7 +64,7 @@ diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
          elseif(${os} STREQUAL "macos")
              # -isystemC:/iusers/MacOSX10.14.sdk.tar/MacOSX10.14.sdk/usr/include
              set(include -isystem${ISPC_MACOS_SDK_PATH}/usr/include)
-@@ -309,7 +322,7 @@
+@@ -328,7 +339,7 @@ function(builtin_to_cpp bit os generic_arch)
  
      get_target_flags(${os} ${arch} target_flags)
      list(APPEND flags ${target_flags}
@@ -73,35 +73,61 @@ diff --git a/cmake/GenerateBuiltins.cmake b/cmake/GenerateBuiltins.cmake
      )
  
      set(name builtins-cpp-${bit}-${os}-${arch})
-@@ -321,10 +334,10 @@
+@@ -340,10 +351,10 @@ function(builtin_to_cpp bit os generic_arch)
  
      add_custom_command(
          OUTPUT ${bc}
 -        COMMAND ${CLANGPP_EXECUTABLE} ${flags} ${input} -o -
 -            | \"${LLVM_AS_EXECUTABLE}\" -o ${bc}
 +        COMMAND ${CLANGPP_EXECUTABLE} ${flags} ${input} -o ${bc}
-         DEPENDS ${input}
+         DEPENDS ${input} ${BUILTINS_C_CPU_HEADER_DEPS}
          WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 +        VERBATIM
      )
  
      add_custom_command(
+diff --git a/ispcrt/CMakeLists.txt b/ispcrt/CMakeLists.txt
+index b130471..4cf286f 100644
+--- a/ispcrt/CMakeLists.txt
++++ b/ispcrt/CMakeLists.txt
+@@ -111,7 +111,7 @@ else()
+                            -fstack-protector-strong -fno-delete-null-pointer-checks -fwrapv)
+     target_compile_options(ispcrt_interface_lib INTERFACE -Wall -Wextra -Wno-unused-private-field)
+     target_compile_definitions(ispcrt_interface_lib INTERFACE "_FORTIFY_SOURCE=2")
+-    if (NOT APPLE)
++    if (NOT APPLE AND NOT WIN32)
+         target_link_options(ispcrt_interface_lib INTERFACE
+                    "SHELL: -z noexecstack"
+                    "SHELL: -z relro"
+diff --git a/ispcrt/detail/cpu/CPUDevice.cpp b/ispcrt/detail/cpu/CPUDevice.cpp
+index ecb2813..fd1071a 100644
+--- a/ispcrt/detail/cpu/CPUDevice.cpp
++++ b/ispcrt/detail/cpu/CPUDevice.cpp
+@@ -175,7 +175,7 @@ struct Module : public ispcrt::base::Module {
+         void *fptr = nullptr;
+         for (auto lib : m_libs) {
+ #if defined(_WIN32) || defined(_WIN64)
+-            fptr = GetProcAddress((HMODULE)lib, name);
++            fptr = reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(lib), name));
+ #else
+             fptr = dlsym(lib ? lib : RTLD_DEFAULT, name);
+ #endif
 diff --git a/ispcrt/detail/cpu/ispc_tasking.cpp b/ispcrt/detail/cpu/ispc_tasking.cpp
+index 8bf2d6d..9adbbd3 100644
 --- a/ispcrt/detail/cpu/ispc_tasking.cpp
 +++ b/ispcrt/detail/cpu/ispc_tasking.cpp
-@@ -55,7 +55,10 @@
+@@ -55,7 +55,9 @@
        defined ISPC_USE_TBB_PARALLEL_FOR || defined ISPC_USE_OMP || defined ISPC_USE_HPX)
  
  // If no task model chosen from the compiler cmdline, pick a reasonable default
 -#if defined(_WIN32) || defined(_WIN64)
 +#if defined(__MINGW32__)
-+// Concurrency Runtime is available with Visual C++, but not MinGW.
 +#define ISPC_USE_PTHREADS
 +#elif defined(_WIN32) || defined(_WIN64)
  #define ISPC_USE_CONCRT
  #elif defined(__linux__) || defined(__FreeBSD__)
  #define ISPC_USE_PTHREADS
-@@ -632,7 +635,13 @@
+@@ -632,7 +634,13 @@ static void InitTaskSystem() {
                      // We launch one fewer thread than there are cores,
                      // since the main thread here will also grab jobs from
                      // the task queue itself.
@@ -115,12 +141,11 @@ diff --git a/ispcrt/detail/cpu/ispc_tasking.cpp b/ispcrt/detail/cpu/ispc_tasking
  
                      int err;
                      if ((err = pthread_mutex_init(&taskSysMutex, nullptr)) != 0) {
-@@ -640,6 +649,15 @@
+@@ -640,6 +648,14 @@ static void InitTaskSystem() {
                          exit(1);
                      }
  
 +#ifdef ISPC_IS_WINDOWS
-+                    // winpthreads supports unnamed semaphores.
 +                    static sem_t semaphore;
 +                    if (sem_init(&semaphore, 0, 0) != 0) {
 +                        fprintf(stderr, "Error creating semaphore: %s\n", strerror(errno));
@@ -131,31 +156,20 @@ diff --git a/ispcrt/detail/cpu/ispc_tasking.cpp b/ispcrt/detail/cpu/ispc_tasking
                      constexpr std::size_t SEM_NAME_MAX_SIZE{1024UL};
                      char semaphoreName[SEM_NAME_MAX_SIZE];
                      bool success = false;
-@@ -660,6 +678,8 @@
-                         fprintf(stderr, "Error creating semaphore (%s): %s\n", semaphoreName, strerror(errno));
+@@ -661,6 +677,8 @@ static void InitTaskSystem() {
                          exit(1);
                      }
-+
-+#endif
  
++#endif
++
                      threads = (pthread_t *)malloc(nThreads * sizeof(pthread_t));
                      if (threads == nullptr) {
-diff --git a/ispcrt/detail/cpu/CPUDevice.cpp b/ispcrt/detail/cpu/CPUDevice.cpp
---- a/ispcrt/detail/cpu/CPUDevice.cpp
-+++ b/ispcrt/detail/cpu/CPUDevice.cpp
-@@ -175,7 +175,7 @@
-         void *fptr = nullptr;
-         for (auto lib : m_libs) {
- #if defined(_WIN32) || defined(_WIN64)
--            fptr = GetProcAddress((HMODULE)lib, name);
-+            fptr = reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(lib), name));
- #else
-             fptr = dlsym(lib ? lib : RTLD_DEFAULT, name);
- #endif
+                         fprintf(stderr, "Error creating pthreads: %s\n", strerror(err));
 diff --git a/ispcrt/ispcrt.cpp b/ispcrt/ispcrt.cpp
+index 199f7ea..b1f6471 100644
 --- a/ispcrt/ispcrt.cpp
 +++ b/ispcrt/ispcrt.cpp
-@@ -90,7 +90,11 @@
+@@ -90,7 +90,11 @@ static OBJECT_T &referenceFromHandle(HANDLE_T handle) {
  
  // Define names of devices libraries.
  #if defined(_WIN32) || defined(_WIN64)
@@ -167,15 +181,3 @@ diff --git a/ispcrt/ispcrt.cpp b/ispcrt/ispcrt.cpp
  #define ISPCRT_SO_LIB_SUFFIX "dll"
  #elif defined(__APPLE__)
  #define ISPCRT_SO_LIB_PREFIX "lib"
-diff --git a/ispcrt/CMakeLists.txt b/ispcrt/CMakeLists.txt
---- a/ispcrt/CMakeLists.txt
-+++ b/ispcrt/CMakeLists.txt
-@@ -111,7 +111,7 @@
-                            -fstack-protector-strong -fno-delete-null-pointer-checks -fwrapv)
-     target_compile_options(ispcrt_interface_lib INTERFACE -Wall -Wextra -Wno-unused-private-field)
-     target_compile_definitions(ispcrt_interface_lib INTERFACE "_FORTIFY_SOURCE=2")
--    if (NOT APPLE)
-+    if (NOT APPLE AND NOT WIN32)
-         target_link_options(ispcrt_interface_lib INTERFACE
-                    "SHELL: -z noexecstack"
-                    "SHELL: -z relro"

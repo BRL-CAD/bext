@@ -35,7 +35,7 @@ if (ENABLE_OIDN)
       "Unable to determine the pinned OIDN weights revision: ${OIDN_WEIGHTS_REVISION_ERROR}")
   endif ()
   set(OIDN_WEIGHTS_MEDIA_ROOT
-    "https://media.githubusercontent.com/media/RenderKit/oidn-weights"
+    "https://media.githubusercontent.com/media/BRL-CAD/oidn-weights"
     CACHE STRING "Raw Git LFS content endpoint for the pinned OIDN weights")
 
   RegisterDeps(OIDN)

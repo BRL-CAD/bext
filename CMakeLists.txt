@@ -369,7 +369,58 @@ option(USE_GDAL         "GDAL terrain support"                       ON)
 option(USE_OSPRAY       "OSPRay rendering system"                    OFF)
 option(USE_QT           "Qt graphical toolkit support"               ON)
 option(USE_TCL          "Tcl/Tk support"                             ON)
-option(BEXT_SBOM_ALLOW_DIRTY "Allow non-release SBOMs from dirty source trees" OFF)
+
+set(BEXT_SBOM_ALLOW_DIRTY_DEFAULT ON)
+find_program(BEXT_SBOM_GIT_EXECUTABLE NAMES git NO_CACHE)
+if (BEXT_SBOM_GIT_EXECUTABLE)
+  set(bext_release_ref_result 1)
+  set(bext_release_refs "")
+  execute_process(
+    COMMAND "${BEXT_SBOM_GIT_EXECUTABLE}" symbolic-ref --quiet --short HEAD
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    RESULT_VARIABLE bext_branch_result
+    OUTPUT_VARIABLE bext_branch
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  if (bext_branch_result EQUAL 0)
+    if (bext_branch MATCHES "^rel-" OR bext_branch STREQUAL "RELEASE")
+      set(BEXT_SBOM_ALLOW_DIRTY_DEFAULT OFF)
+    endif()
+  else()
+    execute_process(
+      COMMAND "${BEXT_SBOM_GIT_EXECUTABLE}" for-each-ref
+        "--format=%(refname)" "--points-at=HEAD"
+        "refs/remotes/*/rel-*" "refs/remotes/*/RELEASE"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      RESULT_VARIABLE bext_release_ref_result
+      OUTPUT_VARIABLE bext_release_refs
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+  endif()
+  execute_process(
+    COMMAND "${BEXT_SBOM_GIT_EXECUTABLE}" tag --points-at HEAD --list
+      "rel-*" "RELEASE"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    RESULT_VARIABLE bext_tag_result
+    OUTPUT_VARIABLE bext_tags
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  if ((bext_release_ref_result EQUAL 0 AND bext_release_refs)
+      OR (bext_tag_result EQUAL 0 AND bext_tags))
+    set(BEXT_SBOM_ALLOW_DIRTY_DEFAULT OFF)
+  endif()
+endif ()
+option(BEXT_SBOM_ALLOW_DIRTY
+  "Allow non-release SBOMs from dirty source trees"
+  ${BEXT_SBOM_ALLOW_DIRTY_DEFAULT})
+unset(BEXT_SBOM_ALLOW_DIRTY_DEFAULT)
+unset(BEXT_SBOM_GIT_EXECUTABLE)
+unset(bext_branch)
+unset(bext_branch_result)
+unset(bext_release_ref_result)
+unset(bext_release_refs)
+unset(bext_tag_result)
+unset(bext_tags)
 
 # An Xmin prefix selects a coherent toolkit build profile.  Individual
 # dependency logic applies the version-matched patches only when that
@@ -783,13 +834,11 @@ set(BEXT_VEX_REGISTRY "${CMAKE_BINARY_DIR}/CMakeFiles/bext-vex/registry.json")
 set(BEXT_VEX_PROOF "${CMAKE_BINARY_DIR}/CMakeFiles/bext-vex/finalization.json")
 bext_configure_vex("${BEXT_VEX_REGISTRY}")
 set(BEXT_FINALIZE_SCRIPT "${CMAKE_SOURCE_DIR}/CMake/FinalizeInstall.cmake")
-get_property(BEXT_INSTALL_TARGETS GLOBAL PROPERTY BEXT_INSTALL_TARGETS)
-list(REMOVE_DUPLICATES BEXT_INSTALL_TARGETS)
-
 set(BEXT_FINALIZE_ALL ALL)
 if (BEXT_DISCARD_WORK)
   set(BEXT_FINALIZE_ALL)
 endif ()
+bext_finalize_install_targets(BEXT_FINALIZE_INSTALL_TARGETS)
 # The manifest tools use std::thread, which needs an explicit threads
 # library on some platforms (e.g. FreeBSD).
 find_package(Threads REQUIRED)
@@ -868,7 +917,7 @@ add_custom_target(bext_finalize ${BEXT_FINALIZE_ALL}
   COMMAND "${CMAKE_COMMAND}" -E copy_directory
     "${BEXT_PACKAGE_SBOM_DIR}" "${CMAKE_INSTALL_PREFIX}"
   COMMAND "${CMAKE_COMMAND}" -E remove_directory "${BEXT_PACKAGE_SBOM_DIR}"
-  DEPENDS ${BEXT_INSTALL_TARGETS} bext_fingerprint bext_ownership bext_supply_chain
+  DEPENDS ${BEXT_FINALIZE_INSTALL_TARGETS} bext_fingerprint bext_ownership bext_supply_chain
   USES_TERMINAL
   VERBATIM
 )

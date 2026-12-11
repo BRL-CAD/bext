@@ -263,25 +263,25 @@ _bext_set_package_alias("${tool_project}" "${tool_id}")
 set(json_project nlohmann-json)
 set(json_path CMake/json.hpp)
 set(json_id SPDXRef-Package-nlohmann-json)
-set(json_source_hash 853b2eb3bf7632c949f4a2dd6fb8a629c5ff25cc0059d29c7d21915dc719487f)
+set(json_source_hash aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63)
 list(APPEND components
   "${json_project}|${json_path}|https://github.com/nlohmann/json|${json_source_hash}|JSON for Modern C++|${json_id}|TOP|NONE")
 _bext_inventory_set("${json_project}" OUTPUT noinstall)
 _bext_inventory_set("${json_project}" GROUPS "always considered")
-_bext_inventory_set("${json_path}" SBOM_VERSION 3.11.3)
+_bext_inventory_set("${json_path}" SBOM_VERSION 3.12.0)
 _bext_inventory_set("${json_path}" SBOM_DOWNLOAD_LOCATION
-  "https://github.com/nlohmann/json/releases/download/v3.11.3/json.hpp")
-_bext_inventory_set("${json_path}" SBOM_PURL "pkg:github/nlohmann/json@3.11.3")
+  "https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp")
+_bext_inventory_set("${json_path}" SBOM_PURL "pkg:github/nlohmann/json@3.12.0")
 _bext_inventory_set("${json_path}" SBOM_LICENSE MIT)
 _bext_inventory_set("${json_path}" SBOM_LICENSE_CONCLUDED MIT)
 _bext_inventory_set("${json_path}" SBOM_LICENSE_FILE
   "@/CMake/licenses/nlohmann-json.txt")
 _bext_inventory_set("${json_path}" SBOM_COPYRIGHT_TEXT
-  "Copyright (c) 2013-2022 Niels Lohmann")
+  "Copyright (c) 2013-2025 Niels Lohmann")
 _bext_inventory_set("${json_path}" SBOM_PURPOSE LIBRARY)
 _bext_inventory_set("${json_path}" SBOM_SCOPE BUILD)
 _bext_inventory_set("${json_path}" SBOM_SOURCE_INFO
-  "Vendored single-header nlohmann/json 3.11.3 used by the bext supply-chain tools")
+  "Vendored single-header nlohmann/json 3.12.0 used by the bext supply-chain tools")
 _bext_set_package_alias("${json_project}" "${json_id}")
 
 string(SHA256 namespace_nonce "${bext_revision}|${components}")
