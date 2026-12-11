@@ -1,8 +1,8 @@
 bext_package(assetimport OUTPUT install GROUPS BRLCAD)
 
 bext_sbom_component("assetimport/assimp"
-  VERSION "6.0.4"
-  REVIEWED_REVISION "cfc14a26d2103df97dba445ef203a01be82395bf"
+  VERSION "6.0.6"
+  REVIEWED_REVISION "a79ff6bbce54d3e01186a918dc6374ed55317426"
   UPSTREAM_URL "https://github.com/assimp/assimp"
   PURL_BASE "pkg:github/assimp/assimp"
   NAME "assimp"
@@ -134,7 +134,7 @@ bext_sbom_subcomponent("assetimport/assimp" "contrib/stb"
   PURL_SUBPATH "contrib/stb"
   LICENSE "MIT OR Unlicense"
   LICENSE_FILE "contrib/stb/stb_image.h"
-  LICENSE_SHA256 "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3"
+  LICENSE_SHA256 "9db388c8d0ba3d60820b11829ecde79e5597d4c899f7ae463310f16868aa5662"
   PURPOSE "LIBRARY"
   SCOPE "RUNTIME"
 )

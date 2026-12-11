@@ -1,47 +1,39 @@
+diff --git a/src/isa.h b/src/isa.h
+index 4d38829..2c4b6d7 100644
 --- a/src/isa.h
 +++ b/src/isa.h
-@@ -53,18 +53,25 @@
- #if defined(__i386__) || defined(__x86_64__) || defined(_M_IX86) || defined(_M_X64)
+@@ -55,16 +55,20 @@ enum ISA {
  
- #if defined(_MSC_VER)
--// __cpuid() and __cpuidex() are defined on Windows in <intrin.h> for x86/x64.
+ #if defined(ISA_H_MOCK_CPUID)
+ // Test hook: the includer defines __cpuid(), __cpuidex() and xgetbv().
++#define ispc_cpuid __cpuid
++#define ispc_cpuidex __cpuidex
+ #elif defined(_MSC_VER)
+ // __cpuid() and __cpuidex() are defined on Windows in <intrin.h> for x86/x64.
  #include <intrin.h>
--#else
--// On *nix they need to be defined manually through inline assembler.
++static void ispc_cpuid(int info[4], int infoType) { __cpuid(info, infoType); }
++static void ispc_cpuidex(int info[4], int level, int count) { __cpuidex(info, level, count); }
+ #else
+ // On *nix they need to be defined manually through inline assembler.
 -static void __cpuid(int info[4], int infoType) {
-+#endif
-+
-+// Keep portable helpers separate from compiler-reserved intrinsic names.
 +static void ispc_cpuid(int info[4], int infoType) {
-+#if defined(_MSC_VER)
-+    __cpuid(info, infoType);
-+#else
      __asm__ __volatile__("cpuid" : "=a"(info[0]), "=b"(info[1]), "=c"(info[2]), "=d"(info[3]) : "0"(infoType));
--}
--
--static void __cpuidex(int info[4], int level, int count) {
-+#endif
-+}
-+
-+static void ispc_cpuidex(int info[4], int level, int count) {
-+#if defined(_MSC_VER)
-+    __cpuidex(info, level, count);
-+#else
-     __asm__ __volatile__("cpuid" : "=a"(info[0]), "=b"(info[1]), "=c"(info[2]), "=d"(info[3]) : "0"(level), "2"(count));
--}
--#endif // !defined(_MSC_VER)
-+#endif
-+}
+ }
  
- static int xgetbv() {
- #if defined(_MSC_VER)
-@@ -105,18 +112,18 @@
- // the current system can run.
+-static void __cpuidex(int info[4], int level, int count) {
++static void ispc_cpuidex(int info[4], int level, int count) {
+     __asm__ __volatile__("cpuid" : "=a"(info[0]), "=b"(info[1]), "=c"(info[2]), "=d"(info[3]) : "0"(level), "2"(count));
+ }
+ #endif // !defined(_MSC_VER)
+@@ -135,19 +139,19 @@ static int __os_has_avx512_support() {
  UNUSED_ATTR static enum ISA get_x86_isa() {
+     // Leaf 0 EAX is the highest supported basic CPUID leaf.
      int info[4];
+-    __cpuid(info, 0);
++    ispc_cpuid(info, 0);
+     UNUSED_ATTR int max_level = info[0];
 -    __cpuid(info, 1);
 +    ispc_cpuid(info, 1);
-     UNUSED_ATTR int max_level = info[0];
  
      // Call cpuid with eax=7, ecx=0
      int info2[4];
@@ -57,12 +49,30 @@
      }
  
      // clang-format off
-@@ -205,7 +212,7 @@
+@@ -235,7 +239,7 @@ UNUSED_ATTR static enum ISA get_x86_isa() {
  
              int info_avx10[4] = {0, 0, 0, 0};
-             if (max_level >= 24) {
+             if (max_level >= 0x24) {
 -                __cpuidex(info_avx10, 0x24, 0);
 +                ispc_cpuidex(info_avx10, 0x24, 0);
              }
              int avx10_ver = info_avx10[1] & 0xFF;
              int avx10_2 = avx10_ver >= 2;
+@@ -309,7 +313,7 @@ UNUSED_ATTR static enum ISA get_x86_isa() {
+ UNUSED_ATTR static int get_x86_cpu_has_amx() {
+ #if !defined(MACOS)
+     int info2[4];
+-    __cpuidex(info2, 7, 0);
++    ispc_cpuidex(info2, 7, 0);
+     int amx_bf16 = (info2[3] & (1 << 22)) != 0;
+     int amx_tile = (info2[3] & (1 << 24)) != 0;
+     int amx_int8 = (info2[3] & (1 << 25)) != 0;
+@@ -322,7 +326,7 @@ UNUSED_ATTR static int get_x86_cpu_has_amx() {
+ // Return whether the OS has enabled APX state in XCR0 (bit 19).
+ UNUSED_ATTR static int get_x86_os_has_apx() {
+     int info[4];
+-    __cpuid(info, 1);
++    ispc_cpuid(info, 1);
+     int osxsave = (info[2] & (1 << 27)) != 0;
+     return osxsave && (xgetbv() & (1 << 19)) != 0;
+ }

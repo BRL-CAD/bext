@@ -1,12 +1,13 @@
-diff -Naur opencv/.cache/.gitignore OPENCV_BLD/.cache/.gitignore
---- opencv/.cache/.gitignore	1969-12-31 19:00:00.000000000 -0500
-+++ OPENCV_BLD/.cache/.gitignore	2024-03-06 11:14:00.970668988 -0500
+diff --git a/.cache/.gitignore b/.cache/.gitignore
+new file mode 100644
+--- /dev/null
++++ b/.cache/.gitignore
 @@ -0,0 +1 @@
 +*
-diff -Naur opencv/cmake/OpenCVInstallLayout.cmake OPENCV_BLD/cmake/OpenCVInstallLayout.cmake
---- opencv/cmake/OpenCVInstallLayout.cmake	2024-03-06 11:15:18.249391428 -0500
-+++ OPENCV_BLD/cmake/OpenCVInstallLayout.cmake	2024-03-06 11:14:00.642674496 -0500
-@@ -22,12 +22,12 @@
+diff --git a/cmake/OpenCVInstallLayout.cmake b/cmake/OpenCVInstallLayout.cmake
+--- a/cmake/OpenCVInstallLayout.cmake
++++ b/cmake/OpenCVInstallLayout.cmake
+@@ -22,12 +22,7 @@ if(ANDROID)
  
  elseif(WIN32 AND CMAKE_HOST_SYSTEM_NAME MATCHES Windows)
  
@@ -14,20 +15,16 @@ diff -Naur opencv/cmake/OpenCVInstallLayout.cmake OPENCV_BLD/cmake/OpenCVInstall
 -    ocv_update(OPENCV_INSTALL_BINARIES_PREFIX "${OpenCV_ARCH}/${OpenCV_RUNTIME}/")
 -  else()
 -    message(STATUS "Can't detect runtime and/or arch")
-+	#if(DEFINED OpenCV_RUNTIME AND DEFINED OpenCV_ARCH)
-+	#ocv_update(OPENCV_INSTALL_BINARIES_PREFIX "${OpenCV_ARCH}/${OpenCV_RUNTIME}/")
-+	#else()
-+	#message(STATUS "Can't detect runtime and/or arch")
-     ocv_update(OPENCV_INSTALL_BINARIES_PREFIX "")
+-    ocv_update(OPENCV_INSTALL_BINARIES_PREFIX "")
 -  endif()
-+	#endif()
++  ocv_update(OPENCV_INSTALL_BINARIES_PREFIX "")
    if(OpenCV_STATIC)
      ocv_update(OPENCV_INSTALL_BINARIES_SUFFIX "staticlib")
    else()
-diff -Naur opencv/CMakeLists.txt OPENCV_BLD/CMakeLists.txt
---- opencv/CMakeLists.txt	2024-06-25 10:25:05.539691869 -0400
-+++ OPENCV_BLD/CMakeLists.txt	2024-06-25 10:28:39.828624534 -0400
-@@ -13,6 +13,8 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -13,6 +13,8 @@ FATAL: In-source builds are not allowed.
  ")
  endif()
  
@@ -35,8 +32,8 @@ diff -Naur opencv/CMakeLists.txt OPENCV_BLD/CMakeLists.txt
 +
  include(cmake/OpenCVMinDepVersions.cmake)
  
- if(CMAKE_SYSTEM_NAME MATCHES WindowsPhone OR CMAKE_SYSTEM_NAME MATCHES WindowsStore)
-@@ -1154,7 +1160,7 @@
+ cmake_minimum_required(VERSION "${MIN_VER_CMAKE}" FATAL_ERROR)
+@@ -1141,7 +1143,7 @@ endif()
  if(ANDROID OR NOT UNIX)
    install(FILES ${OPENCV_LICENSE_FILE}
          PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ

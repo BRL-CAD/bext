@@ -26,9 +26,9 @@ if (ENABLE_OSPRAY)
   ExternalProject_Add(OSPRAY_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/ospray"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    # rkcommon is bundled at 1.15.2 but ospray pins rkcommon EXACT to
+    # rkcommon is bundled at 1.15.4 but ospray pins rkcommon EXACT to
     # RKCOMMON_VERSION_REQUIRED (1.14.0).  rkcommon's config uses SameMajorVersion
-    # compatibility, so a non-EXACT find accepts 1.15.2 for a 1.14.0 request (and
+    # compatibility, so a non-EXACT find accepts 1.15.4 for a 1.14.0 request (and
     # ospray's own installed config already uses find_dependency without EXACT).
     # The patch drops the EXACT keyword from the build-time find_package.
     PATCH_COMMAND ${OSPRAY_PATCH_COMMAND}

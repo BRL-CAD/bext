@@ -3,9 +3,7 @@ bext_enable(MINIZIP_NG)
 
 if (ENABLE_MINIZIP_NG)
 
-  git_submodule_init(minizip-ng CMakeLists.txt
-    PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/minizip_dependency_targets.patch"
-    PATCH_COMMAND_VAR MINIZIP_NG_PATCH_COMMAND)
+  git_submodule_init(minizip-ng CMakeLists.txt)
 
   RegisterDeps(MINIZIP_NG)
   if (TARGET ZLIB_BLD)
@@ -15,7 +13,6 @@ if (ENABLE_MINIZIP_NG)
   ExternalProject_Add(MINIZIP_NG_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    PATCH_COMMAND ${MINIZIP_NG_PATCH_COMMAND}
     COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake <SOURCE_DIR>/cmake/FindZLIB.cmake
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}

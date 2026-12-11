@@ -151,12 +151,13 @@ set(finalize_all ALL)
 if(BEXT_DISCARD_WORK)
   set(finalize_all)
 endif()
+bext_finalize_install_targets(finalize_installs)
 add_custom_target(bext_finalize ${finalize_all}
   COMMAND ${CMAKE_COMMAND} -DEXPECT_DISCARD=${BEXT_DISCARD_WORK}
     -P "${CMAKE_SOURCE_DIR}/finalize.cmake"
-  DEPENDS @INSTALLS@)
+  DEPENDS ${finalize_installs})
 bext_configure_release_build()
-'''.replace('@INSTALLS@', ' '.join(name + '_BLD-install' for name in names))
+'''
         (self.source / 'CMakeLists.txt').write_text(cmake)
 
     def configure(self, discard=True, generator='Ninja', extra=()):

@@ -7,7 +7,6 @@ if (ENABLE_OPENIMAGEIO)
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_terminal_dimensions.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_struetype_font_backend.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_color_interop_identities.patch"
-    "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_color_auxiliary_channels.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_color_gamut_metadata.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_default_look_config.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openimageio_test_python_interpreter.patch"

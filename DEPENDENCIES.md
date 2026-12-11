@@ -129,9 +129,10 @@ can be applied without the later art rendering enhancements.
   `bext.cdx.json` (CycloneDX 1.6);
   `supply_chain_check` performs both operations. The SBOM always uses HEAD and
   is distinct from the finalized installed bundle manifest.
-* SBOM generation rejects a dirty checkout by default. Use
-  `BEXT_SBOM_ALLOW_DIRTY=ON` only for a deliberate non-release build; its
-  namespace records a dirty-tree fingerprint.
+* Configured development builds allow dirty SBOMs by default, while `rel-*`
+  release branches and tags and the legacy `RELEASE` ref reject them. Set
+  `BEXT_SBOM_ALLOW_DIRTY=ON` or `OFF` explicitly to override that policy; a
+  dirty SBOM namespace records a source-tree fingerprint.
 * Each dependency records its canonical package identity, upstream version,
   source download location, PURL, CPE, declared license, and staged legal
   filenames in its own

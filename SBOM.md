@@ -25,12 +25,13 @@ are source inventories, not records of the packages or files installed by a
 particular build. Generating them needs CMake and Git, but does not build the
 dependency libraries or require Python.
 
-The source tree must be clean because the document identifies the current
-commit. For an intentional development snapshot, enable dirty-tree output when
-configuring:
+Configured builds allow dirty-tree SBOMs by default on ordinary development
+refs. Configurations made from a `rel-*` release branch or tag or the legacy
+`RELEASE` ref require a clean tree by default. An explicit
+`BEXT_SBOM_ALLOW_DIRTY=ON` or `OFF` overrides the ref-sensitive default:
 
 ```sh
-cmake --preset auto -DBEXT_SBOM_ALLOW_DIRTY=ON
+cmake --preset auto
 cmake --build build/auto/Release --target sbom --config Release
 ```
 
@@ -102,7 +103,7 @@ The available controls are:
 | `BEXT_PACKAGE_LICENSE_POLICY` | `REDISTRIBUTABLE` | Excludes `LICENSE_RESTRICTED` groups. `UNRESTRICTED` retains them when the distributor has separately determined that is appropriate. |
 | `BEXT_PACKAGE_FILTER_LARGE_UNUSED` | `ON` | Allows qualifying `LARGE_UNUSED` files to be excluded from the `RUNTIME` profile. |
 | `BEXT_PACKAGE_LARGE_FILE_THRESHOLD_MB` | `25` | Sets the size threshold for `LARGE_UNUSED` exclusion and retained-large-file reporting. |
-| `BEXT_SBOM_ALLOW_DIRTY` | `OFF` | Allows a non-release source SBOM from a dirty checkout; it does not alter downstream package content. |
+| `BEXT_SBOM_ALLOW_DIRTY` | Ref-sensitive | Allows a non-release source SBOM from a dirty checkout; defaults to `OFF` for `rel-*` release branches and tags and `RELEASE`, and to `ON` otherwise. It does not alter downstream package content. |
 
 `BEXT_PACKAGE_PROFILE` expresses the intended audience:
 

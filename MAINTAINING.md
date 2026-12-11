@@ -693,8 +693,13 @@ cmake -DBEXT_SOURCE_DIR="$PWD" \
   -P CMake/GenerateSbom.cmake
 ```
 
-Add `-DBEXT_SBOM_ALLOW_DIRTY=ON` for an intentional development inventory.
-This retains HEAD metadata and labels the document with dirty-tree provenance.
+The standalone command is strict by default. Add
+`-DBEXT_SBOM_ALLOW_DIRTY=ON` for an intentional development inventory. A
+configured build instead defaults this setting to `ON` for development refs
+and `OFF` for `rel-*` release branches and tags and the legacy `RELEASE` ref.
+Set it explicitly to `OFF` for a final pre-commit check on a development
+branch. A dirty inventory retains HEAD metadata and records dirty-tree
+provenance.
 Dependency checkouts are optional; populated sources receive additional
 evidence checks.
 
@@ -1145,12 +1150,10 @@ of that upstream release.
 ### Maintaining applicability reviews
 
 Maintain reviewed decisions in each wrapper's `VexReviews.json`. These are
-review inputs, not scanner ignore lists. The initial records cover SQLite's
-CLI `.recover` finding (`CVE-2026-119586`) for the standalone and Tcl libraries,
-and Qt's patched CBOR issue (`CVE-2026-105924`). The SQLite shell implementation
-is absent from the shipped libraries; the shell build tool remains outside
-the bundled output. Qt's `fixed` decision requires the reviewed patch in the
-staged source. Neither conclusion is inferred from a version string alone.
+review inputs, not scanner ignore lists. The current record covers Qt's
+patched CBOR issue (`CVE-2026-105924`). Qt's `fixed` decision requires the
+reviewed patch in the staged source and is not inferred from a version string
+alone.
 
 Each catalog has `schemaVersion: 1`, the wrapper `component`, its
 ExternalProject `target`, and a nonempty `reviews` list. Each review records:
