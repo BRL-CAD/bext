@@ -16,7 +16,8 @@ if (ENABLE_OPENVDB)
   option(OPENVDB_EXPLICIT_INSTANTIATION "Precompile OpenVDB tool templates where supported" OFF)
 
   set(OPENVDB_PATCH_FILES
-    "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_zstd_config.patch")
+    "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_zstd_config.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_msvc_runtime.patch")
   set(OPENVDB_CMAKE_MODULES
     "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake")
   git_submodule_init(openvdb CMakeLists.txt
