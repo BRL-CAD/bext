@@ -233,7 +233,7 @@ The file is data, with two optional sections:
 ```ini
 # Exact, case-sensitive paths from bext's .gitmodules.
 [submodules]
-zlib/zlib = https://git.example.org/libraries/zlib.git
+zlib-ng/zlib-ng = https://git.example.org/libraries/zlib-ng.git
 png/libpng = /srv/git/libpng.git
 flexbison/flex = ../mirrors/flex.git
 flexbison/bison = git@mirror.example.org:tools/bison.git
@@ -269,7 +269,7 @@ For occasional exceptions, use semicolon-separated CMake lists:
 
 ```sh
 cmake --preset auto -DBEXT_GIT_REMAP=/path/to/mirrors.txt \
-  '-DBEXT_SUBMODULE_URLS=zlib/zlib=https://special.example/zlib.git;png/libpng=/srv/git/libpng.git' \
+  '-DBEXT_SUBMODULE_URLS=zlib-ng/zlib-ng=https://special.example/zlib-ng.git;png/libpng=/srv/git/libpng.git' \
   '-DBEXT_GIT_URL_MAP=https://other.example.org/vendor/=https://special.example/vendor/'
 ```
 
@@ -302,7 +302,7 @@ the summary shows the original URL and Git's effective fetch URL, including any
 user Git rewrites, for example:
 
 ```text
--- bext Git clone source (zlib/zlib): https://github.com/BRL-CAD/zlib -> file:///srv/git/zlib.git (remapped)
+-- bext Git clone source (zlib-ng/zlib-ng): https://github.com/zlib-ng/zlib-ng.git -> file:///srv/git/zlib-ng.git (remapped)
 ```
 
 Clones without URL remapping are labeled accordingly.  Credentials and URL

@@ -9,7 +9,7 @@ set(license_source "${test_directory}/LICENSE")
 set(patched_output "${test_directory}/patched.txt")
 set(unpatched_output "${test_directory}/unpatched.txt")
 set(notice_output "${test_directory}/modifications.txt")
-set(patch_file "${BEXT_SOURCE_DIR}/zlib/zlib.patch")
+set(patch_file "${BEXT_SOURCE_DIR}/png/png.patch")
 set(license_text "Upstream license line one\nUpstream license line two\n")
 
 file(REMOVE_RECURSE "${test_directory}")
@@ -18,7 +18,7 @@ file(WRITE "${license_source}" "${license_text}")
 file(READ "${license_source}" license_text)
 
 execute_process(
-  COMMAND git log -1 --format=%cs -- zlib/zlib.patch
+  COMMAND git log -1 --format=%cs -- png/png.patch
   WORKING_DIRECTORY "${BEXT_SOURCE_DIR}"
   RESULT_VARIABLE patch_date_result
   OUTPUT_VARIABLE patch_date
@@ -39,7 +39,7 @@ string(CONCAT expected_notice
   "The source used to build this packaged copy of Test Component\n"
   "differs from the upstream source.  BRL-CAD bext maintains the local changes\n"
   "in the following patches:\n"
-  "\n* zlib/zlib.patch (last changed ${patch_date})\n\n")
+  "\n* png/png.patch (last changed ${patch_date})\n\n")
 string(CONCAT expected_license
   "${expected_notice}"
   "The upstream license text follows without modification.\n"

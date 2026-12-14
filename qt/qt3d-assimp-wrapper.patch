@@ -8,7 +8,7 @@ index ce0e093..5b0b3cd 100644
  
 -find_package(assimp ${WrapQt3DAssimp_FIND_VERSION} CONFIG QUIET)
 +if(WIN32 AND NOT ZLIB_LIBRARY)
-+  find_library(ZLIB_LIBRARY NAMES z_brl PATH_SUFFIXES lib)
++  find_library(ZLIB_LIBRARY NAMES zlib_brl z_brl PATH_SUFFIXES lib)
 +endif()
 +
 +find_package(assimp CONFIG QUIET)
