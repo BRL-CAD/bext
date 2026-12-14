@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.26)
+project(ZlibConsumer C)
+enable_testing()
+
+if(NOT ZLIB_ROOT)
+  message(FATAL_ERROR "Set ZLIB_ROOT to the staged install prefix")
+endif()
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../../CMake")
+find_package(ZLIB MODULE REQUIRED COMPONENTS shared static)
+
+function(check_consumer name library)
+  add_executable(${name} consumer.c)
+  target_link_libraries(${name} PRIVATE ${library})
+  add_test(NAME ${name} COMMAND ${name})
+  if(WIN32)
+    set_tests_properties(${name} PROPERTIES
+      ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${ZLIB_ROOT}/bin")
+  endif()
+endfunction()
+
+check_consumer(shared_consumer ZLIB::ZLIB_SHARED)
+check_consumer(static_consumer ZLIB::ZLIB_STATIC)
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  set(ENV{PKG_CONFIG_LIBDIR} "${ZLIB_ROOT}/lib/pkgconfig")
+  unset(ENV{PKG_CONFIG_PATH})
+  pkg_check_modules(codec REQUIRED IMPORTED_TARGET NO_CMAKE_PATH NO_CMAKE_ENVIRONMENT_PATH zlib)
+  check_consumer(pkgconfig_consumer PkgConfig::codec)
+endif()

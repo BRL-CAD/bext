@@ -106,7 +106,7 @@ can be applied without the later art rendering enhancements.
 | `togl` | `USE_TCL` | `install` | `patch`, `tcl`, `tk` | [repository](https://www.tcl3d.org/download/distributions/tcl3d-1.0.2.7z) |
 | `xerces-c` | `USE_APPLESEED` | `install` | `icu`, `patch` | [repository](https://github.com/BRL-CAD/xerces-c) |
 | `yaml-cpp` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/yaml-cpp) |
-| `zlib` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_OSPRAY`, `USE_QT`, `USE_TCL` | `install` | `patch` | [repository](https://github.com/BRL-CAD/zlib) |
+| `zlib-ng` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_OSPRAY`, `USE_QT`, `USE_TCL` | `install` | `patch` | [repository](https://github.com/zlib-ng/zlib-ng.git) |
 | `zstd` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/zstd) |
 <!-- END GENERATED PROJECT TABLE -->
 

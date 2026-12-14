@@ -3,7 +3,8 @@ bext_enable(MINIZIP_NG)
 
 if (ENABLE_MINIZIP_NG)
 
-  git_submodule_init(minizip-ng CMakeLists.txt)
+  git_submodule_init(minizip-ng CMakeLists.txt
+    INPUT_FILES "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake")
 
   RegisterDeps(MINIZIP_NG)
   if (TARGET ZLIB_BLD)
@@ -13,14 +14,15 @@ if (ENABLE_MINIZIP_NG)
   ExternalProject_Add(MINIZIP_NG_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/minizip-ng"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
-    COMMAND ${CMAKE_COMMAND} -E copy ${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake <SOURCE_DIR>/cmake/FindZLIB.cmake
+    PATCH_COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+      "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake" <SOURCE_DIR>/cmake/FindZLIB.cmake
     CMAKE_ARGS
     ${BUILD_TYPE_SPECIFIER}
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
     # minizip prefers zlib-ng when both are installed. Use the bundle's
     # zlib when we build it so consumers can resolve the same dependency.
-    $<$<BOOL:${ZLIB_TARGET}>:-DCMAKE_DISABLE_FIND_PACKAGE_ZLIBNG=ON>
+    $<$<BOOL:${ZLIB_TARGET}>:-DMZ_ZLIB_FLAVOR=zlib>
     -DZLIB_ROOT=$<$<BOOL:${ZLIB_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -Dzstd_ROOT=$<$<BOOL:${ZSTD_TARGET}>:${CMAKE_BUNDLE_INSTALL_PREFIX}>
     -DMZ_LIB_SUFFIX=-ng

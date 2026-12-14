@@ -503,9 +503,8 @@ add_project(plief)
 # may be having on other external projects in other files.
 ###############################################################################
 
-# zlib compression/decompression library
-# https://zlib.net
-add_project(zlib GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
+# zlib-ng compatibility compression/decompression library
+add_project(zlib-ng GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
 
 # LLVM - code generation support, add it as EARLY as possible
 # https://llvm.org/
