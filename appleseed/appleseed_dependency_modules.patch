@@ -1619,7 +1619,7 @@ diff -Naur appleseed/cmake/FindZLIB.cmake APPLESEED_BLD/cmake/FindZLIB.cmake
 +  )
 +list(APPEND _ZLIB_SEARCHES _ZLIB_SEARCH_NORMAL)
 +
-+set(ZLIB_NAMES z_brl z zlib zdll zlib1 zlibd zlibd1)
++set(ZLIB_NAMES zlib_brl z_brl z zlib zdll zlib1 zlibd zlibd1)
 +
 +# Try each search configuration.
 +foreach(search ${_ZLIB_SEARCHES})

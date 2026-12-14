@@ -185,7 +185,7 @@ if (ENABLE_TCL)
   endif ()
   if (TARGET ZLIB_BLD)
     list(APPEND TCL_PATCH_FILES
-      "${CMAKE_CURRENT_SOURCE_DIR}/tcl-z_brl.patch")
+      "${CMAKE_CURRENT_SOURCE_DIR}/tcl-zlib_brl.patch")
   endif ()
   if (MINGW)
     list(APPEND TCL_INPUT_FILES
@@ -272,7 +272,7 @@ if (ENABLE_TCL)
   endif (TARGET ZLIB_BLD)
   set(TCL_MAKE_OPTIONS)
   if (MINGW AND TARGET ZLIB_BLD)
-    list(APPEND TCL_MAKE_OPTIONS BEXT_ZLIB_LIBRARY=z_brl)
+    list(APPEND TCL_MAKE_OPTIONS BEXT_ZLIB_LIBRARY=zlib_brl)
   endif ()
 
   # Give tclsh a loader-relative search path at link time.  Keep this override
@@ -380,8 +380,8 @@ if (ENABLE_TCL)
       ${TCL_PACKAGE_PRUNE_COMMANDS}
       ${TCL_PACKAGE_MANIFEST_SETUP_COMMANDS}
       # Tcl's fallback zlib can silently supply headers even when we intend to
-      # use z_brl.  Remove it only from this staging copy after patching Tcl to
-      # require z_brl; the pristine source distribution remains untouched.
+      # use zlib_brl.  Remove it only from this staging copy after patching Tcl
+      # to require zlib_brl; the pristine source distribution remains untouched.
       COMMAND ${ZLIB_SETUP_COMMANDS}
       CONFIGURE_COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_BINARY_DIR}/tcl_configure.cmake
 

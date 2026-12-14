@@ -503,8 +503,8 @@ add_project(plief)
 # may be having on other external projects in other files.
 ###############################################################################
 
-# zlib compression/decompression library
-# https://zlib.net
+# zlib-ng compatibility compression/decompression library
+# https://github.com/zlib-ng/zlib-ng
 set(BEXT_PYTHON_MINIMUM_VERSION 3.8)
 set(bext_python_preference_defined OFF)
 if(DEFINED ENABLE_PYTHON)
@@ -544,7 +544,7 @@ if(ENABLE_PYTHON)
   endif()
   set(ENABLE_ZLIB ON CACHE BOOL "Enable zlib build" FORCE)
 endif()
-add_project(zlib GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
+add_project(zlib-ng GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
 
 # Private Python interpreter used by dependency build systems
 if(bext_python_needed)

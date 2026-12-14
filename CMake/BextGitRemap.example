@@ -72,7 +72,7 @@
 # tktable/tktable = https://github.com/starseeker/tktable
 # xerces-c/xerces-c = https://github.com/apache/xerces-c
 # yaml-cpp/yaml-cpp = https://github.com/jbeder/yaml-cpp
-# zlib/zlib = https://github.com/starseeker/zlib
+# zlib-ng/zlib-ng = https://github.com/zlib-ng/zlib-ng
 # zstd/zstd = https://github.com/facebook/zstd
 
 [urls]

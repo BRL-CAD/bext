@@ -1,0 +1,112 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 571979eb..85ab3262 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -102,10 +102,14 @@ option(WITH_INFLATE_ALLOW_INVALID_DIST "Build with zero fill for inflate invalid
+ 
+ set(ZLIB_SYMBOL_PREFIX "" CACHE STRING "Give this prefix to all publicly exported symbols.
+ Useful when embedding into a larger library.
+ Default is no prefix (empty prefix).")
+ 
++set(ZLIB_SHARED_OUTPUT_NAME "" CACHE STRING "Override the shared library output name")
++set(ZLIB_STATIC_OUTPUT_NAME "" CACHE STRING "Override the static library output name")
++mark_as_advanced(ZLIB_SHARED_OUTPUT_NAME ZLIB_STATIC_OUTPUT_NAME)
++
+ # Add multi-choice option
+ set(WITH_SANITIZER AUTO CACHE STRING "Enable sanitizer support")
+ set_property(CACHE WITH_SANITIZER PROPERTY STRINGS "Memory" "Address" "Undefined" "Thread")
+ 
+ if(BASEARCH_ARM_FOUND)
+@@ -1258,10 +1262,21 @@ if(WIN32)
+ else()
+     # On unix-like platforms the library is almost always called libz
+     set_target_properties(${ZLIB_INSTALL_LIBRARIES} PROPERTIES OUTPUT_NAME z${SUFFIX})
+ endif()
+ 
++if(ZLIB_SHARED_OUTPUT_NAME AND (NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS))
++    set_target_properties(zlib PROPERTIES OUTPUT_NAME "${ZLIB_SHARED_OUTPUT_NAME}")
++endif()
++if(ZLIB_STATIC_OUTPUT_NAME)
++    if(NOT DEFINED BUILD_SHARED_LIBS)
++        set_target_properties(zlibstatic PROPERTIES OUTPUT_NAME "${ZLIB_STATIC_OUTPUT_NAME}")
++    elseif(NOT BUILD_SHARED_LIBS)
++        set_target_properties(zlib PROPERTIES OUTPUT_NAME "${ZLIB_STATIC_OUTPUT_NAME}")
++    endif()
++endif()
++
+ if(NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS)
+     set_target_properties(zlib PROPERTIES DEFINE_SYMBOL ZLIB_DLL)
+ 
+     if(ZLIB_COMPAT)
+         set_target_properties(zlib PROPERTIES SOVERSION 1)
+@@ -1295,11 +1310,13 @@ if(NOT DEFINED BUILD_SHARED_LIBS OR BUILD_SHARED_LIBS)
+     if(MSYS)
+         # Suppress version number from shared library name
+         set(CMAKE_SHARED_LIBRARY_NAME_WITH_VERSION 0)
+     elseif(WIN32)
+         # Creates zlib1.dll when building shared library version
+-        if(ZLIB_COMPAT)
++        if(ZLIB_SHARED_OUTPUT_NAME)
++            set_target_properties(zlib PROPERTIES SUFFIX "${CMAKE_SHARED_LIBRARY_SUFFIX}")
++        elseif(ZLIB_COMPAT)
+             set_target_properties(zlib PROPERTIES SUFFIX "1.dll")
+         else()
+             set_target_properties(zlib PROPERTIES SUFFIX "2.dll")
+         endif()
+     endif()
+
+diff --git a/zlib-config.cmake.in b/zlib-config.cmake.in
+--- a/zlib-config.cmake.in
++++ b/zlib-config.cmake.in
+@@ -7,6 +7,8 @@ set(ZLIB_INCLUDE_DIRS "${ZLIB_INCLUDE_DIR}")
+ set_and_check(ZLIB_LIB_DIR "@PACKAGE_LIB_INSTALL_DIR@")
+ set(ZLIB_LIBRARIES ZLIB::ZLIB)
+ 
+-include("${CMAKE_CURRENT_LIST_DIR}/ZLIB.cmake")
++if(NOT TARGET ZLIB::ZLIB)
++    include("${CMAKE_CURRENT_LIST_DIR}/ZLIB.cmake")
++endif()
+ 
+ check_required_components(ZLIB)
+
+diff --git a/zlib.h.in b/zlib.h.in
+index d6c35d6d..cde8d936 100644
+--- a/zlib.h.in
++++ b/zlib.h.in
+@@ -50,13 +50,13 @@ extern "C" {
+ #endif
+ 
+ #define ZLIBNG_VERSION "2.2.5"
+-#define ZLIBNG_VERNUM 0x020205F0L   /* MMNNRRSM: major minor revision status modified */
++#define ZLIBNG_VERNUM 0x020205F1L   /* MMNNRRSM: major minor revision status modified */
+ #define ZLIBNG_VER_MAJOR 2
+ #define ZLIBNG_VER_MINOR 2
+ #define ZLIBNG_VER_REVISION 5
+ #define ZLIBNG_VER_STATUS F         /* 0=devel, 1-E=beta, F=Release (DEPRECATED) */
+ #define ZLIBNG_VER_STATUSH 0xF      /* Hex values: 0=devel, 1-E=beta, F=Release */
+-#define ZLIBNG_VER_MODIFIED 0       /* non-zero if modified externally from zlib-ng */
++#define ZLIBNG_VER_MODIFIED 1       /* BRL-CAD bext customizes installed library names */
+ 
+ #define ZLIB_VERSION "1.3.1.zlib-ng"
+ #define ZLIB_VERNUM 0x131f
+
+diff --git a/zlib-ng.h.in b/zlib-ng.h.in
+index 8a1ecfde..74343773 100644
+--- a/zlib-ng.h.in
++++ b/zlib-ng.h.in
+@@ -49,13 +49,13 @@ extern "C" {
+ #endif
+ 
+ #define ZLIBNG_VERSION "2.2.5"
+-#define ZLIBNG_VERNUM 0x020205F0L   /* MMNNRRSM: major minor revision status modified */
++#define ZLIBNG_VERNUM 0x020205F1L   /* MMNNRRSM: major minor revision status modified */
+ #define ZLIBNG_VER_MAJOR 2
+ #define ZLIBNG_VER_MINOR 2
+ #define ZLIBNG_VER_REVISION 5
+ #define ZLIBNG_VER_STATUS F         /* 0=devel, 1-E=beta, F=Release (DEPRECATED) */
+ #define ZLIBNG_VER_STATUSH 0xF      /* Hex values: 0=devel, 1-E=beta, F=Release */
+-#define ZLIBNG_VER_MODIFIED 0       /* non-zero if modified externally from zlib-ng */
++#define ZLIBNG_VER_MODIFIED 1       /* BRL-CAD bext customizes installed library names */
+ 
+ /*
+     The 'zlib' compression library provides in-memory compression and

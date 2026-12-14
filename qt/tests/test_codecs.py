@@ -62,7 +62,7 @@ unsigned long compressBound(unsigned long size) { return size; }
 project(prefixed_zlib C)
 add_library(codec STATIC zlib.c)
 target_include_directories(codec PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-set_target_properties(codec PROPERTIES OUTPUT_NAME z_brl)
+set_target_properties(codec PROPERTIES OUTPUT_NAME zlib_brl)
 install(TARGETS codec ARCHIVE DESTINATION lib)
 install(FILES zlib.h DESTINATION include)
 ''')
@@ -79,7 +79,7 @@ int main(void) { return compressBound(0) != 0; }
                 build = self.root / f'consumer-{apple}'
                 self.configure(f'''
 set(APPLE {apple})
-set(BEXT_ZLIB_LIBRARY_NAME z_brl)
+set(BEXT_ZLIB_LIBRARY_NAME zlib_brl)
 set(ZLIB_ROOT "{prefix.as_posix()}")
 list(PREPEND CMAKE_MODULE_PATH "{modules.as_posix()}" "{SOURCE.as_posix()}/CMake")
 find_package(WrapSystemZLIB REQUIRED)
