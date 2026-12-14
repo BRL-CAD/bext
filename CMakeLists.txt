@@ -522,6 +522,9 @@ add_project(minizip-ng GROUPS "APPLESEED;BRLCAD")
 # OCCT - optional local source for the FreeCAD importer
 add_project(occt GROUPS "BRLCAD")
 
+# OpenQMC - optional local source for quasi-Monte Carlo sampling
+add_project(openqmc GROUPS "BRLCAD")
+
 # LZ4 - lossless compression algorithm
 # https://github.com/lz4/lz4
 add_project(lz4 GROUPS "APPLESEED")

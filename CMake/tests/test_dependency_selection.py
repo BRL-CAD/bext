@@ -93,6 +93,13 @@ endif()
         self.assertIn('local source snapshot is absent', output)
 
     def test_snapshot_provenance_and_bootstrap_without_submodule(self):
+        wrapper = self.wrapper / 'CMakeLists.txt'
+        wrapper.write_text(wrapper.read_text().replace(
+            f'bext_local_source(PROBE snapshot https://example.invalid/probe {REVISION})',
+            f'''bext_local_source(PROBE
+  snapshot
+  https://example.invalid/probe
+  {REVISION})'''))
         self.run_command('git', 'init', '-q', self.source)
         self.run_command('git', '-C', self.source, 'add', '.')
         self.run_command('git', '-C', self.source, '-c', 'user.name=Selection Test',

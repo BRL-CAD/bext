@@ -75,7 +75,8 @@ can be applied without the later art rendering enhancements.
 | `openexr` | `USE_APPLESEED`, `USE_BRLCAD` | `install` | `deflate`, `patch`, `imath`, `zstd` | [repository](https://github.com/BRL-CAD/openexr) |
 | `openimageio` | `USE_APPLESEED` | `install` | `struetype`, `fmt`, `jpeg`, `opencolorio`, `openexr`, `patch`, `png`, `pugixml`, `tiff`, `zlib`, `imath`, `robin-map`, `deflate`, `zstd`, `onetbb` | [repository](https://github.com/BRL-CAD/oiio) |
 | `opennurbs` | `USE_BRLCAD` | `install` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/opennurbs) |
-| `openvdb` | `USE_BRLCAD` | `install` | `onetbb`, `patch`, `zlib` | [repository](https://github.com/BRL-CAD/openvdb) |
+| `openqmc` | `USE_BRLCAD` | `install` | — | [repository](https://github.com/AcademySoftwareFoundation/openqmc) |
+| `openvdb` | `USE_BRLCAD` | `install` | `onetbb`, `patch`, `zlib`, `zstd` | [repository](https://github.com/BRL-CAD/openvdb) |
 | `osl` | `USE_APPLESEED` | `install` | `bison`, `flex`, `llvm`, `openimageio`, `patch`, `pugixml`, `zlib`, `imath`, `robin-map` | [repository](https://github.com/BRL-CAD/OpenShadingLanguage) |
 | `osmesa` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/osmesa) |
 | `ospray` | `USE_OSPRAY` | `install` | `embree`, `ispc`, `oidn`, `onetbb`, `patch`, `rkcommon` | [repository](https://github.com/BRL-CAD/ospray) |

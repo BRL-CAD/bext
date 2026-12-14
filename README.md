@@ -119,6 +119,25 @@ the bext build directory. When switching an existing BRL-CAD build from
 a system Open CASCADE package to the bundle, clear any cached
 `OpenCASCADE_DIR`. Use `-DENABLE_OCCT=OFF` to skip the local build.
 
+## OpenQMC for quasi-Monte Carlo sampling
+
+Place the upstream OpenQMC 0.7.1 source in `openqmc/OpenQMC` to include it in
+the BRL-CAD dependency group. Run these commands from the bext source
+directory.
+
+```sh
+git clone --depth 1 --branch v0.7.1 https://github.com/AcademySoftwareFoundation/openqmc.git openqmc/OpenQMC
+cmake --preset auto -B build/openqmc -DCMAKE_BUILD_TYPE=Release
+cmake --build build/openqmc --config Release
+```
+
+The wrapper installs OpenQMC's header-only CMake package with the portable
+scalar implementation. Point BRL-CAD's `BRLCAD_EXT_DIR` at the bext build
+directory and enable the consumer with `-DBRLCAD_ENABLE_QMC=ON`. Use
+`-DENABLE_OPENQMC=OFF` to skip the local build. Add any integration patches to
+`OPENQMC_PATCH_FILES` in `openqmc/CMakeLists.txt`; they are applied to the
+staged build copy rather than the source snapshot.
+
 ## Additional Qt modules
 
 Set `QT_ADDITIONAL_MODULES` to an ordered list of Qt repository names. The
