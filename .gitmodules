@@ -38,11 +38,6 @@
 	url = https://github.com/BRL-CAD/strclear
 	ignore = dirty
         shallow = true
-[submodule "zlib/zlib"]
-	path = zlib/zlib
-	url = https://github.com/BRL-CAD/zlib
-	ignore = dirty
-        shallow = true
 [submodule "png/libpng"]
 	path = png/libpng
 	url = https://github.com/BRL-CAD/libpng

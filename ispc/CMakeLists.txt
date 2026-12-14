@@ -114,7 +114,7 @@ if (ENABLE_ISPC)
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
     # On Windows ispc links itself with /DEPENDENTLOADFLAG:0x800, which limits
     # the loader to %SystemRoot%\system32 when resolving the exe's imports.  The
-    # bundled zlib ships as z_brl.dll in the install tree (not system32), so a
+    # bundled zlib ships as zlib_brl.dll in the install tree (not system32), so a
     # dynamically-linked ispc-slim.exe cannot start (exit 0xC0000135,
     # STATUS_DLL_NOT_FOUND) either during the build (when it generates the stdlib
     # bitcode) or once installed.  Link zlib statically so ispc-slim.exe has no

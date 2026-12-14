@@ -6,7 +6,7 @@ bext_sbom_component("ninja/ninja"
   PURL "pkg:github/ninja-build/ninja@v1.13.2"
   LICENSE "Apache-2.0"
   LICENSE_FILE "COPYING"
-  LICENSE_SHA256 "815998e44f5c51ab002e0e091f1251672545880af98d7d8e420b0a3361c6f86b"
+  LICENSE_SHA256 "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea"
   PURPOSE "APPLICATION"
   SCOPE "BUILD"
 )

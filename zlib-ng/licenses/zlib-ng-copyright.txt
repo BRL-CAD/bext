@@ -1,0 +1,19 @@
+Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler.
+Copyright (C) 2013 Intel Corporation and Jim Kukunas.
+Copyright (C) 2013, 2017 Intel Corporation.
+Copyright Wangyang Guo.
+Copyright (C) 2016 Marian Beermann.
+Copyright (C) 2016 Yang Zhang.
+Copyright (C) 2017 ARM Holdings Inc.
+Copyright (C) 2017, 2019, 2021, 2024 Hans Kristian Rosbach.
+Copyright (C) 2017-2024 Mika T. Lindqvist.
+Copyright (C) 2019-2020 Matheus Castanho, IBM.
+Copyright 2015 Daniel Axtens, IBM Corporation.
+Copyright (C) 2019-2021 IBM Corporation.
+Copyright (C) 2020-2022 Nathan Moinvaziri.
+Copyright (C) 2021-2022 Adam Stylinski.
+Copyright (C) 2023 Cameron Cawley.
+Copyright (C) 2023 SiFive, Inc.
+Copyright (C) 2025 Yin Tong, ByteDance.
+Copyright (C) 2016 12Sided Technology, LLC.
+Copyright (C) 2014-2021 Konstantin Nosov.

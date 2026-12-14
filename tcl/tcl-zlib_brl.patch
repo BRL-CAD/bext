@@ -48,7 +48,7 @@
 -if test "$ac_cv_search_deflateSetHeader" = no; then
 -  for ac_lib in z; do
 +if test "$ac_cv_search_brl_deflateSetHeader" = no; then
-+  for ac_lib in z_brl; do
++  for ac_lib in zlib_brl; do
      LIBS="-l$ac_lib  $ac_func_search_save_LIBS"
      cat >conftest.$ac_ext <<_ACEOF
  /* confdefs.h.  */
@@ -97,7 +97,7 @@
    zlib_ok=no])
  AS_IF([test $zlib_ok = yes], [
 -  AC_SEARCH_LIBS([deflateSetHeader],[z],[],[
-+  AC_SEARCH_LIBS([brl_deflateSetHeader],[z_brl],[],[
++  AC_SEARCH_LIBS([brl_deflateSetHeader],[zlib_brl],[],[
      zlib_ok=no
    ])])
  AS_IF([test $zlib_ok = no], [

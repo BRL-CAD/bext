@@ -6,7 +6,7 @@ if (ENABLE_LLVM)
   set(LLVM_PATCH_FILES)
   if (TARGET ZLIB_BLD)
     list(APPEND LLVM_PATCH_FILES
-      "${CMAKE_CURRENT_SOURCE_DIR}/llvm_z_brl.patch")
+      "${CMAKE_CURRENT_SOURCE_DIR}/llvm_zlib_brl.patch")
   endif ()
   if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
     list(APPEND LLVM_PATCH_FILES

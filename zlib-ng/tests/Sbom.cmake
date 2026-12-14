@@ -1,0 +1,6 @@
+function(bext_test_zlib_ng_sbom sbom)
+  bext_test_sbom_package(package "${sbom}" SPDXRef-Package-zlib-ng-zlib-ng)
+  file(READ "${BEXT_SOURCE_DIR}/zlib-ng/licenses/zlib-ng-copyright.txt" expected_copyright)
+  string(STRIP "${expected_copyright}" expected_copyright)
+  bext_test_sbom_field("${package}" copyrightText "${expected_copyright}")
+endfunction()
