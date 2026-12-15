@@ -1,0 +1,195 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -28,6 +28,12 @@
+   command to the private `BrlcadTkObolHost` / `::brlcad::tkObol::host` names,
+   exported with libtclcad's `TCLCAD_EXPORT`, so the widget cannot clash with
+   a stock Togl or Tcl3D loaded in the same interpreter.
++* `togl_c_api.patch`: a small C API for hosts that draw into the widget
++  themselves, such as a display manager: `BrlcadTkObolHost_SetSwapInterval`,
++  `_FromName`, `_MakeCurrent`, `_SwapBuffers`, `_FramebufferSize`,
++  `_PixelScale`, `_TkWindow` and `_HandleEvent`.  The widget also tracks a
++  pixel scale (GL pixels per Tk pixel, read with `cget -pixelscale`) and sizes
++  its default viewport by it.  The scale is 1 unless a backend sets it.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -263,6 +263,7 @@
+     Tk_Cursor Cursor;           /* The widget's cursor */
+ #endif
+     int     Width, Height;      /* Dimensions of window */
++    int     PixelScale;         /* GL pixels per Tk pixel (2 on Retina) */
+     int     SetGrid;            /* positive is grid size for window manager */
+     int     TimerInterval;      /* Time interval for timer in milliseconds */
+     Tcl_TimerToken timerHandler; /* Token for togl's timer handler */
+@@ -468,6 +469,9 @@
+     {TK_OPTION_INT, "-swapinterval", "swapInterval", "SwapInterval",
+         "0", -1, offsetof(Togl, SwapInterval), 0, NULL, SWAP_MASK},
+     /* TCL3D End add SwapInterval */
++    /* Set by Togl from the display; read it with cget. */
++    {TK_OPTION_INT, "-pixelscale", "pixelScale", "PixelScale",
++        "1", -1, offsetof(Togl, PixelScale), 0, NULL, 0},
+     /* TCL3D Begin add Multisample */
+     {TK_OPTION_INT, "-multisamplebuffers", "multisampleBuffers",
+         "MultisampleBuffers", "0", -1, offsetof(Togl, MultisampleBuffers), 
+@@ -1837,6 +1841,7 @@
+     /* TCL3D Begin add SwapInterval */
+     togl->SwapInterval = 0;
+     /* TCL3D End add SwapInterval */
++    togl->PixelScale = 1;
+     /* TCL3D Begin add Multisample */
+     togl->MultisampleBuffers = 0;
+     togl->MultisampleSamples = 2;
+@@ -1930,7 +1935,8 @@
+             goto error;
+         }
+     } else {
+-        glViewport(0, 0, togl->Width, togl->Height);
++        glViewport(0, 0, togl->Width * togl->PixelScale,
++                togl->Height * togl->PixelScale);
+ #if defined(TOGL_X11)
+         if (togl->OverlayFlag) {
+             Togl_UseLayer(togl, TOGL_OVERLAY);
+@@ -3188,7 +3194,8 @@
+                   return;
+               }
+           } else {
+-              glViewport(0, 0, togl->Width, togl->Height);
++              glViewport(0, 0, togl->Width * togl->PixelScale,
++                      togl->Height * togl->PixelScale);
+ #if defined(TOGL_X11)
+               if (togl->OverlayFlag) {
+                       Togl_UseLayer(togl, TOGL_OVERLAY);
+@@ -4003,4 +4010,90 @@
+     }
+     *toglPtr = (Togl *) info.objClientData;
+     return TCL_OK;
++}
++
++int
++BrlcadTkObolHost_SetSwapInterval(Tcl_Interp *interp,
++        const char *widget_command, int interval)
++{
++    Togl *togl = NULL;
++
++    if (!interp || !widget_command ||
++            Togl_GetToglFromName(interp, widget_command, &togl) != TCL_OK ||
++            !togl || !togl->Ctx)
++        return 0;
++    Togl_MakeCurrent(togl);
++    if (!Togl_SwapInterval(togl, interval ? 1 : 0))
++        return 0;
++    togl->SwapInterval = interval ? 1 : 0;
++    return 1;
++}
++
++/*
++ * C API for hosts that draw into a Togl widget themselves, such as a
++ * display manager that is handed the widget's context.  All of these take
++ * a widget found with BrlcadTkObolHost_FromName and return 0 on success.
++ */
++
++Togl *
++BrlcadTkObolHost_FromName(Tcl_Interp *interp, const char *path)
++{
++    Tcl_CmdInfo info;
++
++    if (!interp || !path || Tcl_GetCommandInfo(interp, path, &info) == 0
++            || info.objProc != Togl_ObjWidget)
++        return NULL;
++    return (Togl *) info.objClientData;
++}
++
++int
++BrlcadTkObolHost_MakeCurrent(Togl *togl)
++{
++    if (!togl || !togl->Ctx || !togl->TkWin)
++        return -1;
++    Togl_MakeCurrent(togl);
++    return 0;
++}
++
++int
++BrlcadTkObolHost_SwapBuffers(Togl *togl)
++{
++    if (!togl || !togl->Ctx || !togl->TkWin)
++        return -1;
++    Togl_SwapBuffers(togl);
++    return 0;
++}
++
++int
++BrlcadTkObolHost_FramebufferSize(Togl *togl, int *width, int *height)
++{
++    if (!togl || !togl->TkWin || !width || !height)
++        return -1;
++    *width = Togl_Width(togl) * togl->PixelScale;
++    *height = Togl_Height(togl) * togl->PixelScale;
++    return 0;
++}
++
++int
++BrlcadTkObolHost_PixelScale(const Togl *togl)
++{
++    return togl ? togl->PixelScale : 1;
++}
++
++Tk_Window
++BrlcadTkObolHost_TkWindow(const Togl *togl)
++{
++    return togl ? togl->TkWin : NULL;
++}
++
++/* Hosts whose own Tk event handler consumes structure events (a generic
++ * handler returning nonzero stops Tk's dispatch) pass them on here, so the
++ * widget still tracks its size, placement and mapping. */
++int
++BrlcadTkObolHost_HandleEvent(Togl *togl, XEvent *event)
++{
++    if (!togl || !event)
++        return -1;
++    Togl_EventProc((ClientData) togl, event);
++    return 0;
+ }
+diff -Naur a/togl.h b/togl.h
+--- a/togl.h
++++ b/togl.h
+@@ -48,9 +48,11 @@
+ 
+ #  ifdef TOGL_AGL
+ #    include <OpenGL/gl.h>
+-#  else
++#  elif defined(TOGL_X11) || defined(TOGL_WGL)
+ #    include <GL/gl.h>
+ #  endif
++/* Code that only uses the C API below includes no GL header from here, so
++ * it can include togl.h without selecting a GL binding. */
+ 
+ #  ifdef __sgi
+ #    include <GL/glx.h>
+@@ -81,6 +83,22 @@
+ typedef int (Togl_CmdProc) (Togl *togl, int argc, const char *argv[]);
+ 
+ TCLCAD_EXPORT int BrlcadTkObolHost_Init(Tcl_Interp *interp);
++TCLCAD_EXPORT int BrlcadTkObolHost_SetSwapInterval(
++    Tcl_Interp *interp, const char *widget_command, int interval);
++
++/* Drawing into a widget from C.  Sizes are in GL pixels, which is the Tk
++ * size times the pixel scale (2 on Retina displays).  Each call returns 0
++ * on success. */
++TCLCAD_EXPORT Togl *BrlcadTkObolHost_FromName(Tcl_Interp *interp,
++    const char *path);
++TCLCAD_EXPORT int BrlcadTkObolHost_MakeCurrent(Togl *togl);
++TCLCAD_EXPORT int BrlcadTkObolHost_SwapBuffers(Togl *togl);
++TCLCAD_EXPORT int BrlcadTkObolHost_FramebufferSize(Togl *togl,
++    int *width, int *height);
++TCLCAD_EXPORT int BrlcadTkObolHost_PixelScale(const Togl *togl);
++TCLCAD_EXPORT Tk_Window BrlcadTkObolHost_TkWindow(const Togl *togl);
++/* Pass on window events a host's own Tk handler consumed. */
++TCLCAD_EXPORT int BrlcadTkObolHost_HandleEvent(Togl *togl, XEvent *event);
+ 
+ #  ifdef __cplusplus
+    }

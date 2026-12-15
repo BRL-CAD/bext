@@ -1,0 +1,32 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -17,6 +17,9 @@
+   in through GLEW.
+ * `togl_no_build_info.patch`: remove Tcl3D's build metadata registration
+   (`tcl3dUuid.h` and the `::tcl3d::build-info` command).
++* `togl_tk_private.patch`: stop including Tk's private `tkInt.h`.  The one
++  private entry point Togl needs, `TkpMakeWindow`, is declared directly with
++  Tk's window structure left opaque.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -43,7 +43,14 @@
+ 
+ #include "togl.h"
+ #include "toglFont.h"
+-#include <tkInt.h>
++
++#if !defined(TOGL_AGL)
++/* TkpMakeWindow is the one Tk-private entry point Togl still requires.  Keep
++ * Tk's internal structures opaque rather than importing version-coupled
++ * private headers. */
++typedef struct TkWindow TkWindow;
++extern Window TkpMakeWindow(TkWindow *winPtr, Window parent);
++#endif
+ 
+ /* Check, if Tcl version supports Tcl_Size,
+    which was introduced in Tcl 8.7 and 9.

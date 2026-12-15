@@ -1,0 +1,136 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -20,6 +20,10 @@
+ * `togl_tk_private.patch`: stop including Tk's private `tkInt.h`.  The one
+   private entry point Togl needs, `TkpMakeWindow`, is declared directly with
+   Tk's window structure left opaque.
++* `togl_warnings.patch`: resolve warnings from BRL-CAD's strict compiler
++  settings (unused variables and functions, undefined macros in `#if`, a
++  signed/unsigned comparison, and `Bool` rather than `BOOL` in the
++  `glXCreateContextAttribsARB` pointer type) without changing behavior.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -375,7 +375,6 @@
+ static int Togl_IsMappedOverlay(const Togl *togl);
+ static int Togl_GetOverlayTransparentValue(const Togl *togl);
+ static int Togl_ContextTag(const Togl *togl);
+-static const char * Togl_Ident(const Togl *togl);
+ static int Togl_Width(const Togl *togl);
+ static int Togl_Height(const Togl *togl);
+ 
+@@ -695,7 +694,7 @@
+     /* 
+      * Next, try to find a standard X colormap.
+      */
+-#  if !HP && !SUN
++#  if !defined(HP) && !defined(SUN)
+ #    ifndef SOLARIS_BUG
+     status = XGetRGBColormaps(dpy, root, &standardCmaps, &numCmaps, XA_RGB_DEFAULT_MAP);
+     if (status == 1) {
+@@ -1189,8 +1188,6 @@
+     int     error, mask;
+     int     undoMask = 0;
+     Tcl_Obj *errorResult = NULL;
+-    int     oldWidth = togl->Width;
+-    int     oldHeight = togl->Height;
+ 
+     for (error = 0; error <= 1; ++error, mask = undoMask) {
+         if (error == 0) {
+@@ -1227,12 +1224,6 @@
+ 
+         if (mask & GEOMETRY_MASK) {
+             Togl_WorldChanged((ClientData) togl);
+-#if OPA
+-            /* Reset width and height so ConfigureNotify
+-             * event will call reshape callback */
+-            togl->Width = oldWidth;
+-            togl->Height = oldHeight;
+-#endif
+             undoMask |= GEOMETRY_MASK;
+         }
+ 
+@@ -1413,7 +1404,6 @@
+             case TOGL_GL_EXTENSIONS: {
+                 /* Return a list of available OpenGL extensions. */
+                 const char *extensions = NULL;
+-                Tcl_Obj *objPtr;
+                 Tcl_Size length = -1;
+ 
+                 if (objc == 2 || objc == 3) {
+@@ -1545,7 +1535,7 @@
+                 }
+                 if (name == NULL) {
+                     /* No font name specified. Try the default ones. */
+-                    for (i=0; i<sizeof(names)/sizeof(char*); i++) {
++                    for (i = 0; i < (int)(sizeof(names) / sizeof(char *)); i++) {
+                         name = names[i];
+                         fontbase = Togl_LoadBitmapFont(togl, name, size, weight, slant);
+                         if (fontbase) {
+@@ -2140,7 +2130,7 @@
+         0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1
+     };
+     typedef GLXContext ( * CREATECONTEXTATTRIBSARB) (Display* dpy, GLXFBConfig config, GLXContext share_context, 
+-                                                     BOOL direct, const int *attrib_list);
++                                                     Bool direct, const int *attrib_list);
+     static CREATECONTEXTATTRIBSARB createContextAttribs;
+     GLXFBConfig* fbc = None;
+     int fbcCount = 0;
+@@ -3285,12 +3275,6 @@
+     }
+ }
+ 
+-static const char *
+-Togl_Ident(const Togl *togl)
+-{
+-    return togl->Ident;
+-}
+-
+ static int
+ Togl_Width(const Togl *togl)
+ {
+@@ -4013,40 +3997,4 @@
+     }
+     *toglPtr = (Togl *) info.objClientData;
+     return TCL_OK;
+-}
+-
+-static int ObjectIsEmpty(Tcl_Obj *objPtr);
+-
+-/* 
+- *----------------------------------------------------------------------
+- *
+- * ObjectIsEmpty --
+- *
+- *      This procedure tests whether the string value of an object is
+- *      empty.
+- *
+- * Results:
+- *      The return value is 1 if the string value of objPtr has length
+- *      zero, and 0 otherwise.
+- *
+- * Side effects:
+- *      None.
+- *
+- *----------------------------------------------------------------------
+- */
+-
+-static int
+-ObjectIsEmpty(Tcl_Obj *objPtr)
+-/* objPtr = Object to test.  May be NULL. */
+-{
+-    Tcl_Size length;
+-
+-    if (objPtr == NULL) {
+-        return 1;
+-    }
+-    if (objPtr->bytes != NULL) {
+-        return (objPtr->length == 0);
+-    }
+-    Tcl_GetStringFromObj(objPtr, &length);
+-    return (length == 0);
+ }
