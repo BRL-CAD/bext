@@ -1,0 +1,173 @@
+diff -Naur a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -0,0 +1,135 @@
++# Standalone build of BRL-CAD's Togl (Tcl3D 1.0.2 based) OpenGL Tk widget.
++#
++# Produces a shared library exporting BrlcadTkObolHost_Init, the togl.h
++# header, and a pkgIndex.tcl so the widget can be loaded with
++# "package require BrlcadTkObolHost".  Tcl and Tk are used through their
++# stub libraries.
++#
++# Hints: TCL_ROOT / TK_ROOT point at Tcl and Tk install prefixes.
++# TOGL_WINDOWING picks the GL binding: NSOPENGL (Aqua Tk), X11 (GLX) or WGL.
++# By default it follows the platform, and on Apple it follows the Tk
++# headers: an Aqua Tk installs tkMacOSX.h, an X11 Tk does not.
++
++cmake_minimum_required(VERSION 3.20)
++project(TOGL VERSION 1.0.2 LANGUAGES C)
++
++include(GNUInstallDirs)
++
++# macOS ships an old, deprecated Tcl/Tk framework in the SDK; never let it
++# shadow the Tcl/Tk we were pointed at.
++set(CMAKE_FIND_FRAMEWORK LAST)
++
++set(TCL_VERSION_SUFFIX "8.6" CACHE STRING "Tcl/Tk library version suffix")
++
++find_path(TCL_INCLUDE_DIR tcl.h HINTS ${TCL_ROOT}/include ${TCL_ROOT}/include/tcl${TCL_VERSION_SUFFIX})
++find_path(TK_INCLUDE_DIR tk.h HINTS ${TK_ROOT}/include ${TK_ROOT}/include/tk${TCL_VERSION_SUFFIX} ${TCL_INCLUDE_DIR})
++find_library(TCL_STUB_LIBRARY NAMES tclstub${TCL_VERSION_SUFFIX} tclstub
++  HINTS ${TCL_ROOT}/lib ${TCL_ROOT}/${CMAKE_INSTALL_LIBDIR})
++find_library(TK_STUB_LIBRARY NAMES tkstub${TCL_VERSION_SUFFIX} tkstub
++  HINTS ${TK_ROOT}/lib ${TK_ROOT}/${CMAKE_INSTALL_LIBDIR} ${TCL_ROOT}/lib)
++foreach(v TCL_INCLUDE_DIR TK_INCLUDE_DIR TCL_STUB_LIBRARY TK_STUB_LIBRARY)
++  if (NOT ${v})
++    message(FATAL_ERROR "Togl: ${v} not found; set TCL_ROOT and TK_ROOT")
++  endif ()
++endforeach()
++
++if (NOT TOGL_WINDOWING)
++  if (WIN32)
++    set(TOGL_WINDOWING WGL)
++  elseif (APPLE AND EXISTS "${TK_INCLUDE_DIR}/tkMacOSX.h")
++    set(TOGL_WINDOWING NSOPENGL)
++  else ()
++    set(TOGL_WINDOWING X11)
++  endif ()
++endif ()
++set(TOGL_WINDOWING "${TOGL_WINDOWING}" CACHE STRING "Togl GL binding: NSOPENGL, X11 or WGL")
++message(STATUS "Togl: using ${TOGL_WINDOWING}")
++
++set(TOGL_SRCS togl.c toglFont.c toglLoad.c)
++add_library(togl SHARED ${TOGL_SRCS})
++set_target_properties(togl PROPERTIES
++  C_VISIBILITY_PRESET hidden
++  VERSION ${PROJECT_VERSION}
++  SOVERSION ${PROJECT_VERSION_MAJOR})
++# Tk is installed next to the widget library in bundled layouts.
++if (NOT CMAKE_INSTALL_RPATH)
++  if (APPLE)
++    set_target_properties(togl PROPERTIES INSTALL_RPATH "@loader_path")
++  elseif (UNIX)
++    set_target_properties(togl PROPERTIES INSTALL_RPATH "$ORIGIN")
++  endif ()
++endif ()
++target_include_directories(togl
++  PUBLIC
++    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
++    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
++    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
++  PRIVATE ${TCL_INCLUDE_DIR} ${TK_INCLUDE_DIR})
++target_compile_definitions(togl PRIVATE
++  USE_TCL_STUBS USE_TK_STUBS TOGL_USE_OVERLAY=0 TOGL_${TOGL_WINDOWING})
++target_link_libraries(togl PRIVATE ${TK_STUB_LIBRARY} ${TCL_STUB_LIBRARY})
++
++# togl.h includes "tclcad/defines.h" for its export macro.  Outside a
++# BRL-CAD build supply a minimal one; BRL-CAD's own header wins when present.
++file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/include/tclcad/defines.h
++"#ifndef TCLCAD_EXPORT
++#  if defined(_WIN32)
++#    define TCLCAD_EXPORT __declspec(dllexport)
++#  else
++#    define TCLCAD_EXPORT __attribute__((visibility(\"default\")))
++#  endif
++#endif
++")
++
++# TkpMakeWindow comes from the Tk library itself, not the stub table, and
++# macOS refuses undefined symbols in a shared library at link time.
++if (APPLE)
++  find_library(TK_LIBRARY NAMES tk${TCL_VERSION_SUFFIX} tk HINTS ${TK_ROOT}/lib)
++  target_link_libraries(togl PRIVATE ${TK_LIBRARY})
++endif ()
++
++if (TOGL_WINDOWING STREQUAL "NSOPENGL")
++  set_source_files_properties(togl.c PROPERTIES
++    LANGUAGE C COMPILE_OPTIONS "-xobjective-c;-fno-objc-arc")
++  target_compile_definitions(togl PRIVATE MAC_OSX_TK GL_SILENCE_DEPRECATION)
++  target_link_libraries(togl PRIVATE "-framework Cocoa" "-framework OpenGL")
++elseif (TOGL_WINDOWING STREQUAL "X11")
++  find_package(X11 REQUIRED)
++  find_package(OpenGL REQUIRED)
++  if (TARGET OpenGL::GLX)
++    target_link_libraries(togl PRIVATE OpenGL::GL OpenGL::GLX X11::X11)
++  else ()
++    # XQuartz on macOS provides GLX inside libGL, so FindOpenGL defines no
++    # separate GLX target there.
++    target_link_libraries(togl PRIVATE OpenGL::GL X11::X11)
++  endif ()
++elseif (TOGL_WINDOWING STREQUAL "WGL")
++  target_link_libraries(togl PRIVATE opengl32 gdi32 user32)
++else ()
++  message(FATAL_ERROR "Togl: unknown TOGL_WINDOWING ${TOGL_WINDOWING}")
++endif ()
++
++set(TOGL_PKG_DIR "${CMAKE_INSTALL_LIBDIR}/BrlcadTkObolHost${PROJECT_VERSION}")
++file(RELATIVE_PATH TOGL_PKG_TO_LIB "/${TOGL_PKG_DIR}" "/${CMAKE_INSTALL_LIBDIR}")
++string(REGEX REPLACE "/+$" "" TOGL_PKG_TO_LIB "${TOGL_PKG_TO_LIB}")
++if (WIN32)
++  set(TOGL_LIB_FILE "togl.dll")
++  set(TOGL_LIB_REL "${TOGL_LIB_FILE}")
++else ()
++  set(TOGL_LIB_FILE "${CMAKE_SHARED_LIBRARY_PREFIX}togl${CMAKE_SHARED_LIBRARY_SUFFIX}")
++  set(TOGL_LIB_REL "${TOGL_PKG_TO_LIB}/${TOGL_LIB_FILE}")
++endif ()
++file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pkgIndex.tcl
++"package ifneeded BrlcadTkObolHost ${PROJECT_VERSION} \\
++    [list load [file join $dir ${TOGL_LIB_REL}] BrlcadTkObolHost]
++")
++
++install(TARGETS togl
++  RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
++  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
++  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
++install(FILES togl.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/togl)
++install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pkgIndex.tcl DESTINATION ${TOGL_PKG_DIR})
++if (WIN32)
++  install(FILES $<TARGET_FILE:togl> DESTINATION ${TOGL_PKG_DIR})
++endif ()
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -41,6 +41,10 @@
+   displays and sets the pixel scale.  Tcl3D's `tkMacOSX.h` shim, which pulls
+   in Tk's private `tkInt.h`, is removed so the public `tkMacOSX.h` that Tk
+   installs is used.
++* `togl_cmake.patch`: a standalone CMake build (`CMakeLists.txt`) that
++  installs the widget as a shared library with a `pkgIndex.tcl`, and
++  `toglLoad.c`, the `Brlcadtkobolhost_Init` entry point Tcl's `load` looks
++  for.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/toglLoad.c b/toglLoad.c
+--- a/toglLoad.c
++++ b/toglLoad.c
+@@ -0,0 +1,16 @@
++/*
++ * Entry point for loading the widget with Tcl's "load"/"package require".
++ *
++ * Tcl 8.6 title-cases the load prefix, so "BrlcadTkObolHost" is looked up
++ * as Brlcadtkobolhost_Init.  BRL-CAD itself calls BrlcadTkObolHost_Init
++ * directly; this only serves standalone use and testing.
++ */
++#include "togl.h"
++
++TCLCAD_EXPORT int Brlcadtkobolhost_Init(Tcl_Interp *interp);
++
++int
++Brlcadtkobolhost_Init(Tcl_Interp *interp)
++{
++    return BrlcadTkObolHost_Init(interp);
++}

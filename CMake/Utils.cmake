@@ -373,13 +373,19 @@ endfunction(cad_enable pname components)
 ###############################################################################
 # Local snapshots are optional until their upstreams become submodules.  The
 # source URL and revision also supply provenance to the dependency inventory.
+# A snapshot whose CMake build comes from a bext patch names another file that
+# proves it is present as the optional checkfile.
 function(bext_local_source pname path url revision)
+  set(checkfile CMakeLists.txt)
+  if (ARGC GREATER 4)
+    set(checkfile "${ARGV4}")
+  endif ()
   # Cache the user's preference, not source availability.  An absent snapshot
   # must be reconsidered on the next configure without losing an explicit OFF.
   set(ENABLE_${pname} ON CACHE BOOL "Build the local ${pname} snapshot when present")
   set(enabled OFF)
   if (ENABLE_${pname} AND NOT DISABLE_${pname})
-    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${path}/CMakeLists.txt")
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${path}/${checkfile}")
       set(enabled ON)
     else ()
       message(STATUS "${pname}: local source ${path} is absent; build disabled")

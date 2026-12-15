@@ -1,0 +1,67 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -24,6 +24,10 @@
+   settings (unused variables and functions, undefined macros in `#if`, a
+   signed/unsigned comparison, and `Bool` rather than `BOOL` in the
+   `glXCreateContextAttribsARB` pointer type) without changing behavior.
++* `togl_brlcad_names.patch`: rename the package initializer and widget
++  command to the private `BrlcadTkObolHost` / `::brlcad::tkObol::host` names,
++  exported with libtclcad's `TCLCAD_EXPORT`, so the widget cannot clash with
++  a stock Togl or Tcl3D loaded in the same interpreter.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -869,7 +869,7 @@
+  *   Called upon system startup to create Togl command.
+  */
+ int
+-Tcl3dtogl_Init(Tcl_Interp *interp)
++BrlcadTkObolHost_Init(Tcl_Interp *interp)
+ {
+ #ifdef USE_TCL_STUBS
+     if (Tcl_InitStubs(interp, "8.6-", 0) == NULL) {
+@@ -888,12 +888,18 @@
+     SetClassProcsPtr = Tk_SetClassProcs;
+ #endif
+ 
+-    if (Tcl_CreateObjCommand(interp, "togl", Togl_ObjCmd, NULL,
++    if (Tcl_FindCommand(interp, "::brlcad::tkObol::host", NULL,
++            TCL_GLOBAL_ONLY)) {
++        return TCL_OK;
++    }
++
++    /* Tcl creates the ::brlcad::tkObol namespace if it does not exist. */
++    if (Tcl_CreateObjCommand(interp, "::brlcad::tkObol::host", Togl_ObjCmd, NULL,
+                     Togl_ObjCmdDelete) == NULL) {
+         return TCL_ERROR;
+     }
+ 
+-    if (Tcl_PkgProvide(interp, "tcl3dtogl", TOGL_VERSION) != TCL_OK) {
++    if (Tcl_PkgProvide(interp, "BrlcadTkObolHost", TOGL_VERSION) != TCL_OK) {
+         return TCL_ERROR;
+     }
+ 
+diff -Naur a/togl.h b/togl.h
+--- a/togl.h
++++ b/togl.h
+@@ -44,6 +44,7 @@
+ 
+ #  include <tcl.h>
+ #  include <tk.h>
++#  include "tclcad/defines.h"
+ 
+ #  ifdef TOGL_AGL
+ #    include <OpenGL/gl.h>
+@@ -79,7 +80,7 @@
+ typedef void (Togl_Callback) (Togl *togl);
+ typedef int (Togl_CmdProc) (Togl *togl, int argc, const char *argv[]);
+ 
+-TOGL_EXTERN int Tcl3dtogl_Init(Tcl_Interp *interp);
++TCLCAD_EXPORT int BrlcadTkObolHost_Init(Tcl_Interp *interp);
+ 
+ #  ifdef __cplusplus
+    }

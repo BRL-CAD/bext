@@ -281,7 +281,7 @@ preferences. Custom wrappers must preserve the same override precedence.
 | `add_project(name GROUPS "...")` | Register a wrapper after its prerequisites and within all relevant consumer groups. |
 | `cad_enable(PKG "component;...")` | Apply BRL-CAD component selection while preserving explicit local-build exclusions. Call before package selection. |
 | `bext_enable(Package)` | Probe a system package and choose a local fallback when allowed. Match the actual find-module or config-package name. |
-| `bext_local_source(PKG path url revision)` | Build a permitted, present CMake snapshot; skip an absent one. Cache the preference separately from availability. Does not track source or patch changes. |
+| `bext_local_source(PKG path url revision [checkfile])` | Build a permitted, present CMake snapshot; skip an absent one. `checkfile` (default `CMakeLists.txt`) detects a snapshot whose build comes from a bext patch. Cache the preference separately from availability. Does not track source or patch changes. |
 | `git_submodule_init(path checkfile [PATCH_FILES ...] [INPUT_FILES ...] [PATCH_COMMAND_VAR var])` | Populate an adopted source when its checkfile is absent, using bext's Git mappings. Track its revision, ordered patch list, and other staging inputs; reset the wrapper build directory when that state changes. Only `PATCH_FILES` are passed to the patch tool. Call inside the enabled block. |
 | `bext_patch_command(var patch-file...)` | Assemble ordered patch commands using the shared patch tool and options. Does not register change tracking or reset staged sources. |
 | `RegisterDeps(PKG)` | Read `<wrapper>.deps`, require prerequisites to have been considered earlier, and expose `*_TARGET` flags. |

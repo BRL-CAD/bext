@@ -1,0 +1,96 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -15,6 +15,8 @@
+   platform OpenGL headers and loads the optional WGL context creation entry
+   points directly.  The `extensions -glu` query goes with it, since GLU came
+   in through GLEW.
++* `togl_no_build_info.patch`: remove Tcl3D's build metadata registration
++  (`tcl3dUuid.h` and the `::tcl3d::build-info` command).
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -136,8 +136,6 @@
+ #  include <tkPlatDecls.h>
+ #endif
+ 
+-#include "tcl3dUuid.h"
+-
+ #if TK_MAJOR_VERSION < 8
+ #  error Sorry Togl requires Tcl/Tk ver 8.0 or higher.
+ #endif
+@@ -867,8 +865,6 @@
+ int
+ Tcl3dtogl_Init(Tcl_Interp *interp)
+ {
+-    Tcl_CmdInfo info;
+-
+ #ifdef USE_TCL_STUBS
+     if (Tcl_InitStubs(interp, "8.6-", 0) == NULL) {
+         return TCL_ERROR;
+@@ -893,62 +889,6 @@
+ 
+     if (Tcl_PkgProvide(interp, "tcl3dtogl", TOGL_VERSION) != TCL_OK) {
+         return TCL_ERROR;
+-    }
+-
+-        if (Tcl_GetCommandInfo(interp, "::tcl::build-info", &info)) {
+-        Tcl_CreateObjCommand(interp, "::tcl3d::build-info",
+-        info.objProc, (void *)(TOGL_VERSION "+" STRINGIFY(TCL3D_VERSION_UUID)
+-#if defined(__clang__) && defined(__clang_major__)
+-            ".clang-" STRINGIFY(__clang_major__)
+-#if __clang_minor__ < 10
+-            "0"
+-#endif
+-            STRINGIFY(__clang_minor__)
+-#endif
+-#if defined(__cplusplus) && !defined(__OBJC__)
+-            ".cplusplus"
+-#endif
+-#ifndef NDEBUG
+-            ".debug"
+-#endif
+-#ifdef DEBUG_LOCAL
+-            ".debug-local"
+-#endif
+-#if !defined(__clang__) && !defined(__INTEL_COMPILER) && defined(__GNUC__)
+-            ".gcc-" STRINGIFY(__GNUC__)
+-#if __GNUC_MINOR__ < 10
+-            "0"
+-#endif
+-            STRINGIFY(__GNUC_MINOR__)
+-#endif
+-#ifdef __INTEL_COMPILER
+-            ".icc-" STRINGIFY(__INTEL_COMPILER)
+-#endif
+-#ifdef TCL_MEM_DEBUG
+-            ".memdebug"
+-#endif
+-#if defined(_MSC_VER)
+-            ".msvc-" STRINGIFY(_MSC_VER)
+-#endif
+-#ifdef USE_NMAKE
+-            ".nmake"
+-#endif
+-#ifdef __OBJC__
+-            ".objective-c"
+-#if defined(__cplusplus)
+-            "plusplus"
+-#endif
+-#endif
+-#ifdef TCL_CFG_PROFILED
+-            ".profile"
+-#endif
+-#ifdef PURIFY
+-            ".purify"
+-#endif
+-#ifdef STATIC_BUILD
+-            ".static"
+-#endif
+-        ), NULL);
+     }
+ 
+     return TCL_OK;

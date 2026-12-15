@@ -103,6 +103,7 @@ can be applied without the later art rendering enhancements.
 | `tinygltf` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/tinygltf.git) |
 | `tk` | `USE_TCL` | `install` | `patch`, `tcl` | [repository](https://github.com/BRL-CAD/tk) |
 | `tktable` | `USE_TCL` | `install` | `patch`, `tcl`, `tk` | [repository](https://github.com/BRL-CAD/tktable) |
+| `togl` | `USE_TCL` | `install` | `patch`, `tcl`, `tk` | [repository](https://www.tcl3d.org/download/distributions/tcl3d-1.0.2.7z) |
 | `xerces-c` | `USE_APPLESEED` | `install` | `icu`, `patch` | [repository](https://github.com/BRL-CAD/xerces-c) |
 | `yaml-cpp` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/yaml-cpp) |
 | `zlib` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_OSPRAY`, `USE_QT`, `USE_TCL` | `install` | `patch` | [repository](https://github.com/BRL-CAD/zlib) |

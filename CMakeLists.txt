@@ -734,6 +734,7 @@ add_project(tk GROUPS "TCL")
 add_project(itk GROUPS "TCL")
 add_project(iwidgets GROUPS "TCL")
 add_project(tktable GROUPS "TCL")
+add_project(togl GROUPS "TCL")
 
 # Qt - cross-platform user interface/application development toolkit
 # https://download.qt.io/archive/qt
