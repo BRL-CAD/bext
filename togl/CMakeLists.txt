@@ -3,19 +3,20 @@
 # revision is the archive's SHA-256.  The bext patches are listed in
 # togl/togl/README.brlcad once applied; each covers one topic.
 cad_enable(TOGL "libtclcad")
-bext_local_source(TOGL togl https://www.tcl3d.org/download/distributions/tcl3d-1.0.2.7z 64a64e0f1847863ae399db71d05a603d7ca9a25338061e2298c9fc873f38a4e5 togl.c)
+bext_local_source(TOGL togl https://www.tcl3d.org/download/distributions/tcl3d-1.0.2.7z 64a64e0f1847863ae399db71d05a603d7ca9a25338061e2298c9fc873f38a4e5 CHECK_FILE togl.c)
 
 if (ENABLE_TOGL)
   RegisterDeps(TOGL)
 
-  # Applied in order.  The first five are BRL-CAD's baseline changes, the
-  # C API is platform neutral, and the Cocoa backend builds on it.
+  # Applied in order.  The C API is platform neutral and the Cocoa backend
+  # builds on it.
   bext_patch_command(TOGL_PATCH_COMMAND
     togl_no_glew.patch
     togl_no_build_info.patch
     togl_tk_private.patch
     togl_warnings.patch
-    togl_brlcad_names.patch
+    togl_export.patch
+    togl_names.patch
     togl_c_api.patch
     togl_cocoa.patch
     togl_cmake.patch

@@ -88,6 +88,20 @@ endif()
         self.configure('ON', '-DDISABLE_PROBE=OFF')
         self.configure('OFF', '-DUSE_BRLCAD=OFF')
 
+    def test_check_file_detects_snapshot_without_cmakelists(self):
+        wrapper = self.wrapper / 'CMakeLists.txt'
+        declaration = f'bext_local_source(PROBE snapshot https://example.invalid/probe {REVISION}'
+        wrapper.write_text(wrapper.read_text().replace(
+            declaration + ')', declaration + ' CHECK_FILE marker.txt)'))
+        self.snapshot()
+        self.configure('OFF')
+        (self.wrapper / 'snapshot' / 'marker.txt').write_text('present\n')
+        self.configure('ON')
+        wrapper.write_text(wrapper.read_text().replace(
+            'CHECK_FILE marker.txt)', 'marker.txt)'))
+        output = self.run_command('cmake', '-S', self.source, '-B', self.build, success=False)
+        self.assertIn('unexpected arguments: marker.txt', output)
+
     def test_explicit_on_cannot_fetch_absent_source(self):
         output = self.configure('OFF', '-DENABLE_PROBE=ON')
         self.assertIn('local source snapshot is absent', output)

@@ -376,9 +376,15 @@ endfunction(cad_enable pname components)
 # A snapshot whose CMake build comes from a bext patch names another file that
 # proves it is present as the optional checkfile.
 function(bext_local_source pname path url revision)
+  # CHECK_FILE names the file whose presence marks the snapshot as present,
+  # for a snapshot whose CMakeLists.txt only appears once bext patches it.
+  cmake_parse_arguments(PARSE_ARGV 4 LOCAL_SOURCE "" "CHECK_FILE" "")
+  if (LOCAL_SOURCE_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR "bext_local_source(${pname}): unexpected arguments: ${LOCAL_SOURCE_UNPARSED_ARGUMENTS}")
+  endif ()
   set(checkfile CMakeLists.txt)
-  if (ARGC GREATER 4)
-    set(checkfile "${ARGV4}")
+  if (LOCAL_SOURCE_CHECK_FILE)
+    set(checkfile "${LOCAL_SOURCE_CHECK_FILE}")
   endif ()
   # Cache the user's preference, not source availability.  An absent snapshot
   # must be reconsidered on the next configure without losing an explicit OFF.
