@@ -1,0 +1,46 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -24,6 +24,9 @@
+   settings (unused variables and functions, undefined macros in `#if`, a
+   signed/unsigned comparison, and `Bool` rather than `BOOL` in the
+   `glXCreateContextAttribsARB` pointer type) without changing behavior.
++* `togl_export.patch`: replace `TOGL_EXTERN` with a self-contained
++  `TOGL_EXPORT` that also imports on Windows (keyed on `TOGL_BUILD`) and
++  keeps the entry points visible in a library built with hidden symbols.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.h b/togl.h
+--- a/togl.h
++++ b/togl.h
+@@ -27,10 +27,17 @@
+ #    endif
+ #  endif
+ 
+-#  ifdef _WIN32
+-#    define TOGL_EXTERN __declspec(dllexport) extern
++/* Builds of the library define TOGL_BUILD; code using it does not. */
++#  if defined(_WIN32)
++#    ifdef TOGL_BUILD
++#      define TOGL_EXPORT __declspec(dllexport)
++#    else
++#      define TOGL_EXPORT __declspec(dllimport)
++#    endif
++#  elif defined(__GNUC__)
++#    define TOGL_EXPORT __attribute__((visibility("default")))
+ #  else
+-#    define TOGL_EXTERN extern
++#    define TOGL_EXPORT
+ #  endif
+ 
+ #  ifdef TOGL_AGL
+@@ -79,7 +86,7 @@
+ typedef void (Togl_Callback) (Togl *togl);
+ typedef int (Togl_CmdProc) (Togl *togl, int argc, const char *argv[]);
+ 
+-TOGL_EXTERN int Tcl3dtogl_Init(Tcl_Interp *interp);
++TOGL_EXPORT int Tcl3dtogl_Init(Tcl_Interp *interp);
+ 
+ #  ifdef __cplusplus
+    }

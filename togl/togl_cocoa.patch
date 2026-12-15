@@ -1,7 +1,7 @@
 diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad
-@@ -34,6 +34,13 @@
+@@ -37,6 +37,13 @@
    `_PixelScale`, `_TkWindow` and `_HandleEvent`.  The widget also tracks a
    pixel scale (GL pixels per Tk pixel, read with `cget -pixelscale`) and sizes
    its default viewport by it.  The scale is 1 unless a backend sets it.
@@ -91,7 +91,7 @@ diff -Naur a/togl.c b/togl.c
  static void SetMacBufRect(Togl *togl);
  #endif
  
-@@ -1015,6 +1026,18 @@
+@@ -1013,6 +1024,18 @@
      } else {
          (void) aglSetCurrentContext(togl->Ctx);
      }
@@ -110,7 +110,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
  }
  
-@@ -1028,6 +1051,15 @@
+@@ -1026,6 +1049,15 @@
      return aglSetInteger(togl->Ctx, AGL_SWAP_INTERVAL, &swapInterval);
  #endif
  
@@ -126,7 +126,7 @@ diff -Naur a/togl.c b/togl.c
  #ifdef TOGL_WGL
      typedef BOOL (WINAPI *BOOLFuncInt)(int);
      typedef const char *(WINAPI *StrFuncHDC)(HDC);
-@@ -1138,7 +1170,124 @@
+@@ -1136,7 +1168,124 @@
  }
  #endif
  
@@ -137,7 +137,7 @@ diff -Naur a/togl.c b/togl.c
 + * ignores mouse hits, so events still reach Tk's content view and the
 + * widget's bindings work as usual.
 + */
-+@interface BrlcadToglView : NSView
++@interface Togl3dView : NSView
 +{
 +@public
 +    Togl *togl;
@@ -146,7 +146,7 @@ diff -Naur a/togl.c b/togl.c
 +
 +static int UpdatePixelScale(Togl *togl);
 +
-+@implementation BrlcadToglView
++@implementation Togl3dView
 +- (NSView *) hitTest: (NSPoint) point
 +{
 +    (void) point;
@@ -251,7 +251,7 @@ diff -Naur a/togl.c b/togl.c
   * Called when the widget's contents must be redrawn.  Basically, we
   * just call the user's render callback function.
   *
-@@ -1290,7 +1439,7 @@
+@@ -1288,7 +1437,7 @@
                  continue;
              }
              if (togl->FullscreenFlag) {
@@ -260,7 +260,7 @@ diff -Naur a/togl.c b/togl.c
  #  if TK_MAJOR_VERSION < 8 || (TK_MAJOR_VERSION == 8 && TK_MINOR_VERSION < 5)
                  Tcl_AppendResult(interp, "Need Tk 8.5 or later for fullscreen support", NULL);
                  continue;
-@@ -1926,7 +2075,7 @@
+@@ -1924,7 +2073,7 @@
          }
      }
  
@@ -269,7 +269,7 @@ diff -Naur a/togl.c b/togl.c
      SetMacBufRect(togl);
  #endif
      /* If defined, call reshape proc */
-@@ -2046,7 +2195,7 @@
+@@ -2044,7 +2193,7 @@
  
      return TCL_OK;
  
@@ -278,7 +278,7 @@ diff -Naur a/togl.c b/togl.c
      /* not yet implemented on these */
      return TCL_ERROR;
  #  endif
-@@ -2167,6 +2316,10 @@
+@@ -2165,6 +2314,10 @@
      GLint   attribs[20];
      int     na;
      AGLPixelFormat fmt;
@@ -289,7 +289,7 @@ diff -Naur a/togl.c b/togl.c
  #endif /* TOGL_X11 */
  
      if (togl->badWindow) {
-@@ -2681,7 +2834,7 @@
+@@ -2679,7 +2832,7 @@
          togl->RedMap = togl->GreenMap = togl->BlueMap = NULL;
          togl->MapSize = 0;
  
@@ -298,7 +298,7 @@ diff -Naur a/togl.c b/togl.c
          cmap = DefaultColormap(dpy, scrnum);
  
          if (togl->RedMap)
-@@ -2715,7 +2868,7 @@
+@@ -2713,7 +2866,7 @@
                      visinfo->visual, AllocAll);
  #elif defined(TOGL_WGL)
              cmap = Win32CreateCiColormap(togl);
@@ -307,7 +307,7 @@ diff -Naur a/togl.c b/togl.c
              /* need to figure out how to do this correctly on Mac... */
              cmap = DefaultColormap(dpy, scrnum);
  #endif
-@@ -2731,7 +2884,7 @@
+@@ -2729,7 +2882,7 @@
          }
      }
  
@@ -316,7 +316,7 @@ diff -Naur a/togl.c b/togl.c
      /* Make sure Tk knows to switch to the new colormap when the cursor is over
       * this window when running in color index mode. */
      (void) Tk_SetWindowVisual(tkwin, visinfo->visual, visinfo->depth, cmap);
-@@ -2773,7 +2926,7 @@
+@@ -2771,7 +2924,7 @@
  #elif defined(TOGL_WGL)
      window = Tk_AttachHWND(tkwin, hwnd);
  
@@ -325,7 +325,7 @@ diff -Naur a/togl.c b/togl.c
      {
  
  #if TK_MAJOR_VERSION >= 9
-@@ -2945,6 +3098,108 @@
+@@ -2943,6 +3096,108 @@
      }
  #endif /* TOGL_AGL */
  
@@ -415,8 +415,8 @@ diff -Naur a/togl.c b/togl.c
 +
 +        /* Full resolution on Retina: the drawable is PixelScale times the
 +         * widget's Tk size, which callers read with "cget -pixelscale". */
-+        togl->nsview = [[BrlcadToglView alloc] initWithFrame:NSZeroRect];
-+        ((BrlcadToglView *) togl->nsview)->togl = togl;
++        togl->nsview = [[Togl3dView alloc] initWithFrame:NSZeroRect];
++        ((Togl3dView *) togl->nsview)->togl = togl;
 +        [togl->nsview setWantsBestResolutionOpenGLSurface:YES];
 +
 +        /* Just for portability, define the simplest visinfo */
@@ -434,7 +434,7 @@ diff -Naur a/togl.c b/togl.c
  #if defined(TOGL_X11)
      /* Check for a single/double buffering snafu */
      {
-@@ -2964,7 +3219,7 @@
+@@ -2962,7 +3217,7 @@
      if (!togl->RgbaFlag) {
          int     index_size;
  
@@ -443,13 +443,13 @@ diff -Naur a/togl.c b/togl.c
          GLint   index_bits;
  
          glGetIntegerv(GL_INDEX_BITS, &index_bits);
-@@ -3084,6 +3339,15 @@
+@@ -3082,6 +3337,15 @@
      /* remove from linked list */
      RemoveFromList(togl);
  
 +#if defined(TOGL_NSOPENGL)
 +    if (togl->nsview) {
-+        ((BrlcadToglView *) togl->nsview)->togl = NULL;
++        ((Togl3dView *) togl->nsview)->togl = NULL;
 +        [togl->nsview removeFromSuperview];
 +        [togl->nsview release];
 +        togl->nsview = nil;
@@ -459,7 +459,7 @@ diff -Naur a/togl.c b/togl.c
      togl->TkWin = NULL;
      if (tkwin != NULL && Tk_WindowId(tkwin) != DUMMY_WINDOW) {
  
-@@ -3094,6 +3358,16 @@
+@@ -3092,6 +3356,16 @@
          }
  #endif
  
@@ -476,7 +476,7 @@ diff -Naur a/togl.c b/togl.c
  #if defined(TOGL_X11)
          if (togl->Ctx) {
              if (FindToglWithSameContext(togl) == NULL)
-@@ -3166,7 +3440,7 @@
+@@ -3164,7 +3438,7 @@
        case ConfigureNotify:
           if (togl->Width == Tk_Width(togl->TkWin)
                            && togl->Height == Tk_Height(togl->TkWin)) {
@@ -485,7 +485,7 @@ diff -Naur a/togl.c b/togl.c
                // Even though the size hasn't changed,
                // it's position on the screen may have.
                SetMacBufRect(togl);
-@@ -3184,7 +3458,7 @@
+@@ -3182,7 +3456,7 @@
                (void) XRaiseWindow(Tk_Display(togl->TkWin), togl->OverlayWindow);
            }
  #endif
@@ -494,7 +494,7 @@ diff -Naur a/togl.c b/togl.c
            SetMacBufRect(togl);
  #endif
            Togl_MakeCurrent(togl);
-@@ -3217,6 +3491,8 @@
+@@ -3215,6 +3489,8 @@
            aglSetDrawable(togl->Ctx, d);
            SetMacBufRect(togl);
        }
@@ -503,7 +503,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
            break;
        case UnmapNotify:
-@@ -3231,6 +3507,11 @@
+@@ -3229,6 +3505,11 @@
             */
            aglSetDrawable(togl->Ctx, NULL);
        }
@@ -515,7 +515,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
            break;
        case DestroyNotify:
-@@ -3282,6 +3563,8 @@
+@@ -3280,6 +3561,8 @@
          glXSwapBuffers(Tk_Display(togl->TkWin), Tk_WindowId(togl->TkWin));
  #elif defined(TOGL_AGL)
          aglSwapBuffers(togl->Ctx);
@@ -524,7 +524,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
      } else {
          glFlush();
-@@ -3551,7 +3834,7 @@
+@@ -3549,7 +3832,7 @@
  #elif defined(TOGL_WGL)
      return Win32AllocColor(togl, red, green, blue);
  
@@ -533,7 +533,7 @@ diff -Naur a/togl.c b/togl.c
      /* still need to implement this on Mac... */
      return 0;
  
-@@ -3715,7 +3998,7 @@
+@@ -3713,7 +3996,7 @@
  
      sprintf (sDebugBuf, "Font: %s Size: %d (%d, %d)\n", fa.family, fa.size, first, last); DEBUG_OUT (sDebugBuf);
  
@@ -542,7 +542,7 @@ diff -Naur a/togl.c b/togl.c
      first =   0;
      last  = 255;
  #  endif
-@@ -3737,6 +4020,10 @@
+@@ -3735,6 +4018,10 @@
      glXUseXFont(fontinfo->fid, first, count, (int) fontbase + first);
  #  elif defined(TOGL_AGL)
      aglUseFont(togl->Ctx, 1, 0, atoi(fontsize), first, count, fontbase + first);
@@ -553,7 +553,7 @@ diff -Naur a/togl.c b/togl.c
  #  endif
  
      /* Record the list base and number of display lists for
-@@ -3793,6 +4080,8 @@
+@@ -3791,6 +4078,8 @@
                  Tk_WindowId(togl->TkWin), togl->Ctx);
  #elif defined(TOGL_AGL)
          (void) aglSetCurrentContext(togl->Ctx);
@@ -565,8 +565,8 @@ diff -Naur a/togl.c b/togl.c
 diff -Naur a/togl.h b/togl.h
 --- a/togl.h
 +++ b/togl.h
-@@ -33,7 +33,7 @@
- #    define TOGL_EXTERN extern
+@@ -40,7 +40,7 @@
+ #    define TOGL_EXPORT
  #  endif
  
 -#  ifdef TOGL_AGL
@@ -574,9 +574,9 @@ diff -Naur a/togl.h b/togl.h
  #    ifndef MAC_OSX_TCL
  #      define MAC_OSX_TCL 1
  #    endif
-@@ -46,7 +46,10 @@
+@@ -52,7 +52,10 @@
+ #  include <tcl.h>
  #  include <tk.h>
- #  include "tclcad/defines.h"
  
 -#  ifdef TOGL_AGL
 +#  if defined(TOGL_AGL) || defined(TOGL_NSOPENGL)

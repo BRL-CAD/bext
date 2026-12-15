@@ -1,12 +1,11 @@
 diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,121 @@
 +# Standalone build of BRL-CAD's Togl (Tcl3D 1.0.2 based) OpenGL Tk widget.
 +#
-+# Produces a shared library exporting BrlcadTkObolHost_Init, the togl.h
-+# header, and a pkgIndex.tcl so the widget can be loaded with
-+# "package require BrlcadTkObolHost".  Tcl and Tk are used through their
++# Produces a shared library exporting Togl3d_Init, the togl.h header, and
++# a pkgIndex.tcl so the widget can be loaded with "package require Togl3D".  Tcl and Tk are used through their
 +# stub libraries.
 +#
 +# Hints: TCL_ROOT / TK_ROOT point at Tcl and Tk install prefixes.
@@ -49,7 +48,7 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +set(TOGL_WINDOWING "${TOGL_WINDOWING}" CACHE STRING "Togl GL binding: NSOPENGL, X11 or WGL")
 +message(STATUS "Togl: using ${TOGL_WINDOWING}")
 +
-+set(TOGL_SRCS togl.c toglFont.c toglLoad.c)
++set(TOGL_SRCS togl.c toglFont.c)
 +add_library(togl SHARED ${TOGL_SRCS})
 +set_target_properties(togl PROPERTIES
 +  C_VISIBILITY_PRESET hidden
@@ -66,24 +65,11 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +target_include_directories(togl
 +  PUBLIC
 +    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
 +    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 +  PRIVATE ${TCL_INCLUDE_DIR} ${TK_INCLUDE_DIR})
 +target_compile_definitions(togl PRIVATE
-+  USE_TCL_STUBS USE_TK_STUBS TOGL_USE_OVERLAY=0 TOGL_${TOGL_WINDOWING})
++  TOGL_BUILD USE_TCL_STUBS USE_TK_STUBS TOGL_USE_OVERLAY=0 TOGL_${TOGL_WINDOWING})
 +target_link_libraries(togl PRIVATE ${TK_STUB_LIBRARY} ${TCL_STUB_LIBRARY})
-+
-+# togl.h includes "tclcad/defines.h" for its export macro.  Outside a
-+# BRL-CAD build supply a minimal one; BRL-CAD's own header wins when present.
-+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/include/tclcad/defines.h
-+"#ifndef TCLCAD_EXPORT
-+#  if defined(_WIN32)
-+#    define TCLCAD_EXPORT __declspec(dllexport)
-+#  else
-+#    define TCLCAD_EXPORT __attribute__((visibility(\"default\")))
-+#  endif
-+#endif
-+")
 +
 +# TkpMakeWindow comes from the Tk library itself, not the stub table, and
 +# macOS refuses undefined symbols in a shared library at link time.
@@ -113,7 +99,7 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +  message(FATAL_ERROR "Togl: unknown TOGL_WINDOWING ${TOGL_WINDOWING}")
 +endif ()
 +
-+set(TOGL_PKG_DIR "${CMAKE_INSTALL_LIBDIR}/BrlcadTkObolHost${PROJECT_VERSION}")
++set(TOGL_PKG_DIR "${CMAKE_INSTALL_LIBDIR}/Togl3D${PROJECT_VERSION}")
 +file(RELATIVE_PATH TOGL_PKG_TO_LIB "/${TOGL_PKG_DIR}" "/${CMAKE_INSTALL_LIBDIR}")
 +string(REGEX REPLACE "/+$" "" TOGL_PKG_TO_LIB "${TOGL_PKG_TO_LIB}")
 +if (WIN32)
@@ -124,8 +110,8 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +  set(TOGL_LIB_REL "${TOGL_PKG_TO_LIB}/${TOGL_LIB_FILE}")
 +endif ()
 +file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pkgIndex.tcl
-+"package ifneeded BrlcadTkObolHost ${PROJECT_VERSION} \\
-+    [list load [file join $dir ${TOGL_LIB_REL}] BrlcadTkObolHost]
++"package ifneeded Togl3D ${PROJECT_VERSION} \\
++    [list load [file join $dir ${TOGL_LIB_REL}] Togl3d]
 +")
 +
 +install(TARGETS togl
@@ -140,34 +126,12 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad
-@@ -41,6 +41,10 @@
+@@ -44,6 +44,8 @@
    displays and sets the pixel scale.  Tcl3D's `tkMacOSX.h` shim, which pulls
    in Tk's private `tkInt.h`, is removed so the public `tkMacOSX.h` that Tk
    installs is used.
 +* `togl_cmake.patch`: a standalone CMake build (`CMakeLists.txt`) that
-+  installs the widget as a shared library with a `pkgIndex.tcl`, and
-+  `toglLoad.c`, the `Brlcadtkobolhost_Init` entry point Tcl's `load` looks
-+  for.
++  installs the widget as a shared library with a `pkgIndex.tcl`.
  
  Keep local changes small and auditable so a future Tcl3D update can be rebased
  against this baseline.
-diff -Naur a/toglLoad.c b/toglLoad.c
---- a/toglLoad.c
-+++ b/toglLoad.c
-@@ -0,0 +1,16 @@
-+/*
-+ * Entry point for loading the widget with Tcl's "load"/"package require".
-+ *
-+ * Tcl 8.6 title-cases the load prefix, so "BrlcadTkObolHost" is looked up
-+ * as Brlcadtkobolhost_Init.  BRL-CAD itself calls BrlcadTkObolHost_Init
-+ * directly; this only serves standalone use and testing.
-+ */
-+#include "togl.h"
-+
-+TCLCAD_EXPORT int Brlcadtkobolhost_Init(Tcl_Interp *interp);
-+
-+int
-+Brlcadtkobolhost_Init(Tcl_Interp *interp)
-+{
-+    return BrlcadTkObolHost_Init(interp);
-+}
