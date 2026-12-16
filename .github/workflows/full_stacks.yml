@@ -36,7 +36,7 @@ concurrency:
 jobs:
   build:
     name: ${{ matrix.platform }} ${{ matrix.build_type }}
-    runs-on: ${{ matrix.platform == 'Ubuntu' && 'ubuntu-24.04' || matrix.platform == 'Windows' && 'windows-2025' || 'macos-15' }}
+    runs-on: ${{ matrix.platform == 'Ubuntu' && 'ubuntu-24.04' || matrix.platform == 'Windows' && 'windows-2025' || 'macos-26' }}
     timeout-minutes: 360
     strategy:
       fail-fast: false

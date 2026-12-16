@@ -161,7 +161,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     name: macOS Clang Release Build
-    runs-on: macos-15
+    runs-on: macos-26
     outputs:
       artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -195,7 +195,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         shell: bash
         env:
-          BEXT_CHANNEL: macos-15-${{ runner.arch }}-release
+          BEXT_CHANNEL: macos-26-${{ runner.arch }}-release
         working-directory: ${{ runner.temp }}/bext_output
         run: |
           test -d install
@@ -208,8 +208,8 @@ jobs:
         id: upload
         uses: actions/upload-artifact@v4
         with:
-          name: bext-macos-15-${{ runner.arch }}-release-${{ github.sha }}
-          path: ${{ runner.temp }}/bext-macos-15-${{ runner.arch }}-release.tar.gz
+          name: bext-macos-26-${{ runner.arch }}-release-${{ github.sha }}
+          path: ${{ runner.temp }}/bext-macos-26-${{ runner.arch }}-release.tar.gz
           if-no-files-found: error
           retention-days: ${{ env.BEXT_ARCHIVE_RETENTION_DAYS }}
           compression-level: 0
@@ -242,7 +242,7 @@ jobs:
           CURRENT_ARTIFACT_IDS: ${{ needs.linux_release.outputs.artifact-id }},${{ needs.windows_ninja_release.outputs.artifact-id }},${{ needs.macos_release.outputs.artifact-id }},${{ steps.marker.outputs.artifact-id }}
         run: |
           set -euo pipefail
-          artifact_pattern='^bext-((ubuntu-24\.04|windows-2025|macos-15)-(X86|X64|ARM|ARM64)-release|production)-'
+          artifact_pattern='^bext-((ubuntu-24\.04|windows-2025|macos-26)-(X86|X64|ARM|ARM64)-release|production)-'
           artifact_rows="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | [.id, .name] | @tsv')"
           while IFS=$'\t' read -r artifact_id artifact_name; do
             if [[ "$artifact_name" =~ $artifact_pattern && ",${CURRENT_ARTIFACT_IDS}," != *",${artifact_id},"* ]]; then
