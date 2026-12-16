@@ -1,10 +1,10 @@
 diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad
-@@ -27,6 +27,10 @@
- * `togl_export.patch`: replace `TOGL_EXTERN` with a self-contained
-   `TOGL_EXPORT` that also imports on Windows (keyed on `TOGL_BUILD`) and
-   keeps the entry points visible in a library built with hidden symbols.
+@@ -24,6 +24,10 @@
+   settings (unused variables and functions, undefined macros in `#if`, a
+   signed/unsigned comparison, and `Bool` rather than `BOOL` in the
+   `glXCreateContextAttribsARB` pointer type) without changing behavior.
 +* `togl_names.patch`: rename the package to `Togl3D`, its initializer to
 +  `Togl3d_Init` (the name Tcl's `load` looks for) and the widget command to
 +  `togl3d`, so the widget cannot clash with a stock Togl or Tcl3D loaded in
@@ -46,12 +46,12 @@ diff -Naur a/togl.c b/togl.c
 diff -Naur a/togl.h b/togl.h
 --- a/togl.h
 +++ b/togl.h
-@@ -86,7 +86,7 @@
+@@ -79,7 +79,7 @@
  typedef void (Togl_Callback) (Togl *togl);
  typedef int (Togl_CmdProc) (Togl *togl, int argc, const char *argv[]);
  
--TOGL_EXPORT int Tcl3dtogl_Init(Tcl_Interp *interp);
-+TOGL_EXPORT int Togl3d_Init(Tcl_Interp *interp);
+-TOGL_EXTERN int Tcl3dtogl_Init(Tcl_Interp *interp);
++TOGL_EXTERN int Togl3d_Init(Tcl_Interp *interp);
  
  #  ifdef __cplusplus
     }

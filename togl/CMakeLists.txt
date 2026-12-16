@@ -15,8 +15,8 @@ if (ENABLE_TOGL)
     togl_no_build_info.patch
     togl_tk_private.patch
     togl_warnings.patch
-    togl_export.patch
     togl_names.patch
+    togl_export.patch
     togl_c_api.patch
     togl_cocoa.patch
     togl_cmake.patch

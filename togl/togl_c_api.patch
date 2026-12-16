@@ -2,9 +2,9 @@ diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad
 @@ -31,6 +31,12 @@
-   `Togl3d_Init` (the name Tcl's `load` looks for) and the widget command to
-   `togl3d`, so the widget cannot clash with a stock Togl or Tcl3D loaded in
-   the same interpreter.  Loading it again is a no-op.
+ * `togl_export.patch`: replace `TOGL_EXTERN` with a self-contained
+   `TOGL_EXPORT` that also imports on Windows (keyed on `TOGL_BUILD`) and
+   keeps the entry points visible in a library built with hidden symbols.
 +* `togl_c_api.patch`: a small C API for hosts that draw into the widget
 +  themselves, such as a display manager: `Togl3d_SetSwapInterval`,
 +  `_FromName`, `_MakeCurrent`, `_SwapBuffers`, `_FramebufferSize`,
