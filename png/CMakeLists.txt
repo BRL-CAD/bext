@@ -27,7 +27,9 @@ if (ENABLE_PNG)
     CATEGORY AUXILIARY_TOOL
     PATTERNS "(^|/)(bin|libexec)/(pngfix|png-fix-itxt)([.]exe)?$")
 
-  set(PNG_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/png.patch")
+  set(PNG_PATCH_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/png.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/checksym-awk.patch")
   git_submodule_init(libpng CMakeLists.txt
     PATCH_FILES ${PNG_PATCH_FILES}
     PATCH_COMMAND_VAR PNG_PATCH_COMMAND)
@@ -36,17 +38,12 @@ if (ENABLE_PNG)
   if (TARGET ZLIB_BLD)
     set(Z_PREFIX_STR "brl_")
   endif (TARGET ZLIB_BLD)
-  set(PNG_AWK_ARGS "")
-  if (APPLE AND EXISTS "/usr/bin/awk")
-    set(PNG_AWK_ARGS "-DAWK:FILEPATH=/usr/bin/awk")
-  endif ()
   ExternalProject_Add(PNG_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     PATCH_COMMAND ${PNG_PATCH_COMMAND}
     COMMAND ${CMAKE_COMMAND};-E;copy;${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake;<SOURCE_DIR>/CMake/FindZLIB.cmake
     CMAKE_ARGS
-    ${PNG_AWK_ARGS}
     ${BUILD_TYPE_SPECIFIER}
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX=ON>
     $<$<BOOL:${ZLIB_TARGET}>:-DZ_PREFIX_STR=${Z_PREFIX_STR}>
