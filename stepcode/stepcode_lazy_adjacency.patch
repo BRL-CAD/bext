@@ -1,0 +1,405 @@
+diff --git a/include/cllazyfile/judyLArray.h b/include/cllazyfile/judyLArray.h
+index 7eaf878..6664a15 100644
+--- a/include/cllazyfile/judyLArray.h
++++ b/include/cllazyfile/judyLArray.h
+@@ -67,6 +67,14 @@ class judyLArray {
+             }
+         }
+ 
++        void reset() {
++            judy_close( _judyarray );
++            _judyarray = judy_open( _maxLevels, _depth );
++            _lastSlot = 0;
++            _buff[0] = 0;
++            _success = true;
++        }
++
+         JudyValue getLastValue() {
+             assert( _lastSlot );
+             return &_lastSlot;
+diff --git a/include/cllazyfile/lazyInstMgr.h b/include/cllazyfile/lazyInstMgr.h
+index fd39bfd..50cd279 100644
+--- a/include/cllazyfile/lazyInstMgr.h
++++ b/include/cllazyfile/lazyInstMgr.h
+@@ -102,6 +102,7 @@ class SC_LAZYFILE_EXPORT lazyInstMgr {
+         friend class LazyInstanceBatch;
+         friend class lazyRefs;
+         void releaseBatch( const std::vector<instanceID> & instances );
++        void rebuildReverseReferences();
+         void resolveDeferredInverses();
+         bool isMaterializing( instanceID id ) const {
+             return _instancesLoading.count( id ) != 0;
+diff --git a/include/cllazyfile/lazySupport.h b/include/cllazyfile/lazySupport.h
+index 79a0401..bc5bc19 100644
+--- a/include/cllazyfile/lazySupport.h
++++ b/include/cllazyfile/lazySupport.h
+@@ -73,10 +73,11 @@ typedef std::function<void ( const LazyDiagnostic & )> LazyDiagnosticCallback;
+  */
+ class SC_LAZYFILE_EXPORT LazyInstanceIdView {
+     public:
+-        typedef instanceRefs::const_iterator const_iterator;
++        typedef const instanceID * const_iterator;
+ 
+-        LazyInstanceIdView(): _ids( 0 ) {}
+-        explicit LazyInstanceIdView( const instanceRefs * ids ): _ids( ids ) {}
++        LazyInstanceIdView(): _data( 0 ), _size( 0 ) {}
++        explicit LazyInstanceIdView( const instanceRefs * ids );
++        explicit LazyInstanceIdView( const instanceRefs_t::cvector * ids );
+ 
+         const_iterator begin() const;
+         const_iterator end() const;
+@@ -85,7 +86,8 @@ class SC_LAZYFILE_EXPORT LazyInstanceIdView {
+         instanceID operator[]( size_t index ) const;
+ 
+     private:
+-        const instanceRefs * _ids;
++        const instanceID * _data;
++        size_t _size;
+ };
+ 
+ /** A dependency closure materialized and pinned for a bounded operation.
+diff --git a/include/cllazyfile/lazyTypes.h b/include/cllazyfile/lazyTypes.h
+index f1d1a92..d8b35aa 100644
+--- a/include/cllazyfile/lazyTypes.h
++++ b/include/cllazyfile/lazyTypes.h
+@@ -97,8 +97,134 @@ typedef struct {
+     std::vector<std::string> * componentTypes; ///< compositional types for a complex instance
+ } namedLazyInstance;
+ 
+-// instanceRefs - map between an instanceID and instances that refer to it
+-typedef judyL2Array< instanceID, instanceID > instanceRefs_t;
++// Compact adjacency map from an instance ID to a contiguous reference span.
++class instanceRefs_t {
++    public:
++        class cvector {
++            friend class instanceRefs_t;
++            public:
++                typedef const instanceID * const_iterator;
++
++                cvector(): _data( 0 ), _size( 0 ) {}
++                const_iterator begin() const { return _data; }
++                const_iterator end() const { return _data ? _data + _size : 0; }
++                size_t size() const { return _size; }
++                bool empty() const { return _size == 0; }
++                instanceID operator[]( size_t index ) const { return _data[index]; }
++
++            private:
++                instanceID * _data;
++                size_t _size;
++        };
++
++        typedef struct {
++            instanceID key;
++            cvector * value;
++        } cpair;
++
++        instanceRefs_t() {
++            _current.key = 0;
++            _current.value = 0;
++        }
++
++        bool insert( instanceID key, const instanceRefs & values ) {
++            if( values.empty() ) return true;
++            if( span( key ) ) return false;
++            cvector refs;
++            refs._size = values.size();
++            _spans.push_back( refs );
++            if( !_spanIndexes.insert( key, static_cast<uint64_t>( _spans.size() ) ) ) {
++                _spans.pop_back();
++                return false;
++            }
++            _values.insert( _values.end(), values.begin(), values.end() );
++            return true;
++        }
++
++        void count( instanceID key ) {
++            cvector * refs = span( key );
++            if( refs ) {
++                ++refs->_size;
++                return;
++            }
++            _spans.push_back( cvector() );
++            _spans.back()._size = 1;
++            if( !_spanIndexes.insert( key, static_cast<uint64_t>( _spans.size() ) ) )
++                _spans.pop_back();
++        }
++
++        void prepareFill() {
++            size_t total = 0;
++            for( size_t i = 0; i < _spans.size(); ++i ) total += _spans[i]._size;
++            _values.resize( total );
++            size_t offset = 0;
++            for( size_t i = 0; i < _spans.size(); ++i ) {
++                const size_t count = _spans[i]._size;
++                _spans[i]._data = total ? &_values[offset] : 0;
++                _spans[i]._size = 0;
++                offset += count;
++            }
++        }
++
++        bool appendCounted( instanceID key, instanceID value ) {
++            cvector * refs = span( key );
++            if( !refs || !refs->_data ) return false;
++            refs->_data[refs->_size++] = value;
++            return true;
++        }
++
++        void finalize() {
++            size_t offset = 0;
++            for( size_t i = 0; i < _spans.size(); ++i ) {
++                _spans[i]._data = _values.empty() ? 0 : &_values[offset];
++                offset += _spans[i]._size;
++            }
++        }
++
++        cvector * find( instanceID key ) {
++            return span( key );
++        }
++
++        cpair begin() {
++            return current( _spanIndexes.begin() );
++        }
++
++        cpair end() {
++            return current( _spanIndexes.end() );
++        }
++
++        cpair next() {
++            return current( _spanIndexes.next() );
++        }
++
++        void clear() {
++            _spanIndexes.reset();
++            _spans.clear();
++            _values.clear();
++            _current.key = 0;
++            _current.value = 0;
++        }
++
++    private:
++        typedef judyLArray< instanceID, uint64_t > spanIndex_t;
++
++        cvector * span( instanceID key ) {
++            const uint64_t index = _spanIndexes.find( key );
++            return index && index <= _spans.size() ? &_spans[index - 1] : 0;
++        }
++
++        cpair current( const spanIndex_t::pair & indexed ) {
++            _current.key = indexed.key;
++            _current.value = indexed.value && indexed.value <= _spans.size() ?
++                &_spans[indexed.value - 1] : 0;
++            return _current;
++        }
++
++        spanIndex_t _spanIndexes;
++        std::vector<cvector> _spans;
++        instanceRefs _values;
++        cpair _current;
++};
+ 
+ // instanceType_t - multimap from instance type to instanceID's
+ typedef judyS2Array< instanceID > instanceTypes_t;
+diff --git a/src/cllazyfile/CMakeLists.txt b/src/cllazyfile/CMakeLists.txt
+index afa9839..cdbe855 100644
+--- a/src/cllazyfile/CMakeLists.txt
++++ b/src/cllazyfile/CMakeLists.txt
+@@ -56,5 +56,6 @@ if(SC_ENABLE_TESTING)
+     COMMAND lazy_index_test
+       ${CMAKE_CURRENT_SOURCE_DIR}/test/lazy_index.stp
+       ${CMAKE_CURRENT_SOURCE_DIR}/test/lazy_scope.stp
+-      ${CMAKE_CURRENT_SOURCE_DIR}/test/lazy_broken_section.stp)
++      ${CMAKE_CURRENT_SOURCE_DIR}/test/lazy_broken_section.stp
++      ${CMAKE_CURRENT_SOURCE_DIR}/test/lazy_broken_followup.stp)
+ endif()
+diff --git a/src/cllazyfile/lazyInstMgr.cc b/src/cllazyfile/lazyInstMgr.cc
+index 9dac585..b142f81 100644
+--- a/src/cllazyfile/lazyInstMgr.cc
++++ b/src/cllazyfile/lazyInstMgr.cc
+@@ -107,13 +107,7 @@ void lazyInstMgr::addLazyInstance( namedLazyInstance inst ) {
+ 
+     if( inst.refs ) {
+         if( inst.refs->size() > 0 ) {
+-            //forward refs
+-            _fwdInstanceRefs.insert( inst.loc.instance, *inst.refs );
+-            instanceRefs::iterator it = inst.refs->begin();
+-            for( ; it != inst.refs->end(); ++it ) {
+-                //reverse refs
+-                _revInstanceRefs.insert( *it, inst.loc.instance );
+-            }
++            if( !duplicate ) _fwdInstanceRefs.insert( inst.loc.instance, *inst.refs );
+         }
+         delete inst.refs;
+     }
+@@ -248,6 +242,7 @@ bool lazyInstMgr::openFile( std::string fname ) {
+ }
+ 
+ void lazyInstMgr::validateReferences() {
++    rebuildReverseReferences();
+     instanceRefs_t::cpair current = _fwdInstanceRefs.begin();
+     while( current.value ) {
+         instanceRefs_t::cvector::const_iterator ref = current.value->begin();
+@@ -270,6 +265,28 @@ void lazyInstMgr::validateReferences() {
+     }
+ }
+ 
++void lazyInstMgr::rebuildReverseReferences() {
++    _fwdInstanceRefs.finalize();
++    _revInstanceRefs.clear();
++
++    instanceRefs_t::cpair current = _fwdInstanceRefs.begin();
++    while( current.value ) {
++        instanceRefs_t::cvector::const_iterator ref = current.value->begin();
++        for( ; ref != current.value->end(); ++ref ) _revInstanceRefs.count( *ref );
++        current = _fwdInstanceRefs.next();
++    }
++
++    _revInstanceRefs.prepareFill();
++    current = _fwdInstanceRefs.begin();
++    while( current.value ) {
++        instanceRefs_t::cvector::const_iterator ref = current.value->begin();
++        for( ; ref != current.value->end(); ++ref )
++            _revInstanceRefs.appendCounted( *ref, current.key );
++        current = _fwdInstanceRefs.next();
++    }
++    _revInstanceRefs.finalize();
++}
++
+ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSeek, bool promoteCached ) {
+     if( _batchLoadDepth && ( _cancelled ||
+             ( _cancellationCallback && _cancellationCallback() ) ) ) {
+diff --git a/src/cllazyfile/lazySupport.cc b/src/cllazyfile/lazySupport.cc
+index ebebe7b..9263694 100644
+--- a/src/cllazyfile/lazySupport.cc
++++ b/src/cllazyfile/lazySupport.cc
+@@ -5,23 +5,24 @@
+ #include "cllazyfile/lazySupport.h"
+ #include "cllazyfile/lazyInstMgr.h"
+ 
+-namespace {
+-const instanceRefs & emptyIds() {
+-    static const instanceRefs ids;
+-    return ids;
+-}
+-}
++LazyInstanceIdView::LazyInstanceIdView( const instanceRefs * ids ):
++    _data( ids && !ids->empty() ? &( *ids )[0] : 0 ),
++    _size( ids ? ids->size() : 0 ) {}
++
++LazyInstanceIdView::LazyInstanceIdView( const instanceRefs_t::cvector * ids ):
++    _data( ids && !ids->empty() ? ids->begin() : 0 ),
++    _size( ids ? ids->size() : 0 ) {}
+ 
+ LazyInstanceIdView::const_iterator LazyInstanceIdView::begin() const {
+-    return _ids ? _ids->begin() : emptyIds().begin();
++    return _data;
+ }
+ 
+ LazyInstanceIdView::const_iterator LazyInstanceIdView::end() const {
+-    return _ids ? _ids->end() : emptyIds().end();
++    return _data ? _data + _size : 0;
+ }
+ 
+ size_t LazyInstanceIdView::size() const {
+-    return _ids ? _ids->size() : 0;
++    return _size;
+ }
+ 
+ bool LazyInstanceIdView::empty() const {
+@@ -29,10 +30,10 @@ bool LazyInstanceIdView::empty() const {
+ }
+ 
+ instanceID LazyInstanceIdView::operator[]( size_t index ) const {
+-    if( !_ids || index >= _ids->size() ) {
++    if( !_data || index >= _size ) {
+         throw std::out_of_range( "LazyInstanceIdView index" );
+     }
+-    return ( *_ids )[index];
++    return _data[index];
+ }
+ 
+ LazyInstanceBatch::LazyInstanceBatch(): _manager( 0 ) {}
+diff --git a/src/cllazyfile/lazy_index_test.cc b/src/cllazyfile/lazy_index_test.cc
+index 67ac0e5..a71ca21 100644
+--- a/src/cllazyfile/lazy_index_test.cc
++++ b/src/cllazyfile/lazy_index_test.cc
+@@ -17,7 +17,41 @@ void emptyRegistryInit( Registry & ) {
+ }
+ 
+ int main( int argc, char ** argv ) {
+-    require( argc == 4, "expected ordinary, scoped and broken-section fixture paths" );
++    require( argc == 5,
++        "expected ordinary, scoped, broken-section and broken-followup fixture paths" );
++
++    instanceRefs_t compactRefs;
++    instanceRefs firstRefs;
++    firstRefs.push_back( 20 );
++    firstRefs.push_back( 30 );
++    firstRefs.push_back( 40 );
++    instanceRefs secondRefs;
++    secondRefs.push_back( 50 );
++    require( compactRefs.insert( 10, firstRefs ) &&
++        compactRefs.insert( 20, secondRefs ),
++        "compact forward spans rejected unique keys" );
++    compactRefs.finalize();
++    require( compactRefs.find( 10 ) && compactRefs.find( 10 )->size() == 3 &&
++        ( *compactRefs.find( 10 ) )[0] == 20 &&
++        ( *compactRefs.find( 10 ) )[2] == 40 &&
++        compactRefs.find( 20 ) && ( *compactRefs.find( 20 ) )[0] == 50,
++        "compact forward spans lost reference order" );
++
++    instanceRefs_t reverseRefs;
++    reverseRefs.count( 20 );
++    reverseRefs.count( 20 );
++    reverseRefs.count( 30 );
++    reverseRefs.prepareFill();
++    require( reverseRefs.appendCounted( 20, 10 ) &&
++        reverseRefs.appendCounted( 20, 11 ) &&
++        reverseRefs.appendCounted( 30, 10 ),
++        "compact reverse spans rejected counted references" );
++    reverseRefs.finalize();
++    require( reverseRefs.find( 20 ) && reverseRefs.find( 20 )->size() == 2 &&
++        ( *reverseRefs.find( 20 ) )[0] == 10 &&
++        ( *reverseRefs.find( 20 ) )[1] == 11 &&
++        reverseRefs.find( 30 ) && ( *reverseRefs.find( 30 ) )[0] == 10,
++        "compact reverse spans lost reference order" );
+ 
+     lazyInstMgr manager;
+     uint64_t progressCalls = 0;
+@@ -159,5 +193,19 @@ int main( int argc, char ** argv ) {
+     require( broken.sourceRecord( 1 ).empty(),
+         "source record of an instance in an unregistered section was not empty" );
+ 
++    lazyInstMgr retained;
++    require( retained.openFile( argv[1] ), "initial retained-index fixture did not open" );
++    retained.openFile( argv[4] );
++    require( retained.forwardReferences( 1 ).size() == 1 &&
++        retained.forwardReferences( 1 )[0] == 2,
++        "failed followup scan invalidated an existing forward span" );
++    require( retained.forwardReferences( 100 ).size() == 1 &&
++        retained.forwardReferences( 100 )[0] == 1,
++        "failed followup scan did not finalize its partial forward span" );
++    require( retained.reverseReferences( 1 ).size() == 2 &&
++        retained.reverseReferences( 1 )[0] == 3 &&
++        retained.reverseReferences( 1 )[1] == 100,
++        "failed followup scan did not rebuild reverse spans" );
++
+     return EXIT_SUCCESS;
+ }
+diff --git a/src/cllazyfile/test/lazy_broken_followup.stp b/src/cllazyfile/test/lazy_broken_followup.stp
+new file mode 100644
+index 0000000..e920d74
+--- /dev/null
++++ b/src/cllazyfile/test/lazy_broken_followup.stp
+@@ -0,0 +1,12 @@
++ISO-10303-21;
++HEADER;
++FILE_DESCRIPTION(('lazy broken followup test'),'2;1');
++FILE_NAME('lazy_broken_followup.stp','2026-12-16T00:00:00',('STEPcode'),('STEPcode'),'','','');
++FILE_SCHEMA(('LAZY_TEST_SCHEMA { 1 0 10303 999 }'));
++ENDSEC;
++/* This file adds a unique referencing instance and then fails before its
++   DATA section can be registered. */
++DATA;
++#100=A($,'followup',#1);
++not a step instance
++END-ISO-10303-21;

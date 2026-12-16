@@ -18,6 +18,7 @@ if (ENABLE_STEPCODE)
     "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_complex_string_pool.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_lemon.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_lazy_index.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_lazy_adjacency.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_mingw_exports.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/stepcode_override.patch")
   git_submodule_init(stepcode CMakeLists.txt PATCH_FILES ${STEPCODE_PATCH_FILES})
