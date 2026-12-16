@@ -1,0 +1,386 @@
+diff --git a/include/cllazyfile/judyL2Array.h b/include/cllazyfile/judyL2Array.h
+index c209b33..d7c1772 100644
+--- a/include/cllazyfile/judyL2Array.h
++++ b/include/cllazyfile/judyL2Array.h
+@@ -56,22 +56,34 @@ class judyL2Array {
+             find( *_buff ); //set _lastSlot
+         }
+ 
+-        /// calls clear, so should be safe to call at any point
++        /// destroys stored vectors before releasing the Judy index
+         ~judyL2Array() {
+-            clear();
++            deleteValues();
+             judy_close( _judyarray );
+         }
+ 
+         /// delete all vectors and empty the array
+         void clear() {
++            deleteValues();
++            judy_close( _judyarray );
++            _judyarray = judy_open( _maxLevels, _depth );
++            _lastSlot = 0;
++            _buff[0] = 0;
++            _success = true;
++        }
++
++    private:
++        void deleteValues() {
+             JudyKey key = 0;
+-            while( 0 != ( _lastSlot = ( vector ** ) judy_strt( _judyarray, ( const unsigned char * ) &key, 0 ) ) ) {
+-                //( * _lastSlot )->~vector(); //TODO: placement new
++            _lastSlot = ( vector ** ) judy_strt( _judyarray,
++                ( const unsigned char * ) &key, 0 );
++            while( _lastSlot ) {
+                 delete( * _lastSlot );
+-                judy_del( _judyarray );
++                _lastSlot = ( vector ** ) judy_nxt( _judyarray );
+             }
+         }
+ 
++    public:
+         vector * getLastValue() {
+             assert( _lastSlot );
+             return &_lastSlot;
+diff --git a/include/cllazyfile/judyS2Array.h b/include/cllazyfile/judyS2Array.h
+index 499138a..ac4560f 100644
+--- a/include/cllazyfile/judyS2Array.h
++++ b/include/cllazyfile/judyS2Array.h
+@@ -56,23 +56,35 @@ class judyS2Array {
+             find( _buff ); //set _lastSlot
+         }
+ 
+-        /// calls clear, so should be safe to call at any point
++        /// destroys stored vectors before releasing the Judy index
+         ~judyS2Array() {
+-            clear();
++            deleteValues();
+             judy_close( _judyarray );
+             delete[] _buff;
+         }
+ 
+         /// delete all vectors and empty the array
+         void clear() {
++            deleteValues();
++            judy_close( _judyarray );
++            _judyarray = judy_open( _maxKeyLen, 0 );
++            _lastSlot = 0;
++            _buff[0] = '\0';
++            _success = true;
++        }
++
++    private:
++        void deleteValues() {
+             _buff[0] = '\0';
+-            while( 0 != ( _lastSlot = ( vector ** ) judy_strt( _judyarray, ( const unsigned char * ) _buff, 0 ) ) ) {
+-                //( * _lastSlot )->~vector(); //TODO: placement new
++            _lastSlot = ( vector ** ) judy_strt( _judyarray,
++                ( const unsigned char * ) _buff, 0 );
++            while( _lastSlot ) {
+                 delete( * _lastSlot );
+-                judy_del( _judyarray );
++                _lastSlot = ( vector ** ) judy_nxt( _judyarray );
+             }
+         }
+ 
++    public:
+         vector * getLastValue() {
+             assert( _lastSlot );
+             return &_lastSlot;
+diff --git a/include/cllazyfile/lazyInstMgr.h b/include/cllazyfile/lazyInstMgr.h
+index 0f43d7f..fd39bfd 100644
+--- a/include/cllazyfile/lazyInstMgr.h
++++ b/include/cllazyfile/lazyInstMgr.h
+@@ -54,7 +54,7 @@ class SC_LAZYFILE_EXPORT lazyInstMgr {
+          */
+         instancesLoaded_t _instancesLoaded;
+ 
+-        /** map from instance number to beginning and end positions and the data section
++        /** map from instance number to its packed beginning position and data section
+          * \sa instanceStreamPos_pair
+          *
+          * FIXME to save memory, modify judyL2Array to not use a vector until there are several
+@@ -81,7 +81,8 @@ class SC_LAZYFILE_EXPORT lazyInstMgr {
+         std::string _longestTypeName;
+ 
+         std::map<instanceID, size_t> _pinCounts;
+-        std::map<instanceID, uint64_t> _instanceSourceBytes;
++        instanceSourceBytes_t _instanceSourceBytes;
++        std::set<instanceID> _duplicateInstanceIds;
+         std::map<instanceID, std::vector<std::string> > _instanceComponentTypes;
+         std::map<std::string, std::string> _materializationTypeAliases;
+         std::set<instanceID> _batchOwnedInstances;
+@@ -281,14 +282,13 @@ class SC_LAZYFILE_EXPORT lazyInstMgr {
+         }
+ 
+         const char * typeFromFile( instanceID id ) {
+-            instanceStreamPos_t::cvector * cv;
+-            cv = _instanceStreamPos.find( id );
+-            if( cv ) {
+-                if( cv->size() != 1 ) {
+-                    std::cerr << "Error at " << __FILE__ << ":" << __LINE__ << " - multiple instances (" << cv->size() << ") with one instanceID (" << id << ") not supported yet." << std::endl;
++            positionAndSection packed = _instanceStreamPos.find( id );
++            if( packed ) {
++                if( _duplicateInstanceIds.count( id ) ) {
++                    std::cerr << "Error at " << __FILE__ << ":" << __LINE__ << " - multiple instances with one instanceID (" << id << ") not supported yet." << std::endl;
+                     return 0;
+                 }
+-                instancePosition pos = cv->at( 0 );
++                instancePosition pos = unpackInstancePosition( packed );
+                 //a data section indexes its instances from its own constructor and is
+                 //registered only afterwards, and only if it succeeded - so an instance
+                 //can name a section that was never registered. Same test sourceRecord()
+diff --git a/include/cllazyfile/lazyTypes.h b/include/cllazyfile/lazyTypes.h
+index 5bcbdcf..f1d1a92 100644
+--- a/include/cllazyfile/lazyTypes.h
++++ b/include/cllazyfile/lazyTypes.h
+@@ -49,6 +49,27 @@ typedef struct {
+     sectionID section;
+ } instancePosition;
+ 
++typedef uint64_t positionAndSection;
++
++static const unsigned int INSTANCE_POSITION_SECTION_BITS = 16;
++static const unsigned int INSTANCE_POSITION_OFFSET_BITS =
++    64 - INSTANCE_POSITION_SECTION_BITS;
++static const positionAndSection INSTANCE_POSITION_OFFSET_MASK =
++    ( positionAndSection( 1 ) << INSTANCE_POSITION_OFFSET_BITS ) - 1;
++
++inline positionAndSection packInstancePosition( const instancePosition & position ) {
++    return ( positionAndSection( position.section ) << INSTANCE_POSITION_OFFSET_BITS ) |
++        ( position.begin & INSTANCE_POSITION_OFFSET_MASK );
++}
++
++inline instancePosition unpackInstancePosition( positionAndSection packed ) {
++    instancePosition position;
++    position.begin = packed & INSTANCE_POSITION_OFFSET_MASK;
++    position.section = static_cast<sectionID>(
++        packed >> INSTANCE_POSITION_OFFSET_BITS );
++    return position;
++}
++
+ typedef std::vector< instanceID > instanceRefs;
+ 
+ typedef std::set< instanceID > instanceSet;
+@@ -87,7 +108,10 @@ typedef judyLArray< instanceID, SDAI_Application_instance * > instancesLoaded_t;
+ 
+ // instanceStreamPos - map instance id to a streampos and data section
+ // there could be multiple instances with the same ID, but in different files (or different sections of the same file?)
+-typedef judyL2Array< instanceID, instancePosition > instanceStreamPos_t;
++typedef judyLArray< instanceID, positionAndSection > instanceStreamPos_t;
++
++// instanceSourceBytes - map instance id to its exact source-record length
++typedef judyLArray< instanceID, uint64_t > instanceSourceBytes_t;
+ 
+ 
+ // data sections
+diff --git a/src/cllazyfile/lazyInstMgr.cc b/src/cllazyfile/lazyInstMgr.cc
+index 72abed4..9dac585 100644
+--- a/src/cllazyfile/lazyInstMgr.cc
++++ b/src/cllazyfile/lazyInstMgr.cc
+@@ -45,7 +45,6 @@ lazyInstMgr::~lazyInstMgr() {
+     for( ; sit != _dataSections.end(); ++sit ) {
+         delete *sit;
+     }
+-    _instanceStreamPos.clear();
+     delete _instanceTypes;
+     delete _ima;
+     if( _ownsMainRegistry ) delete _mainRegistry;
+@@ -61,6 +60,7 @@ sectionID lazyInstMgr::registerDataSection( lazyDataSectionReader * sreader ) {
+ void lazyInstMgr::addLazyInstance( namedLazyInstance inst ) {
+     _lazyInstanceCount++;
+     assert( inst.loc.begin > 0 && inst.loc.instance > 0 );
++    assert( inst.loc.begin <= INSTANCE_POSITION_OFFSET_MASK );
+     const bool duplicate = _instanceStreamPos.find( inst.loc.instance ) != 0;
+     int len = strlen( inst.name );
+     if( len > _longestTypeNameLen ) {
+@@ -83,10 +83,8 @@ void lazyInstMgr::addLazyInstance( namedLazyInstance inst ) {
+         delete inst.componentTypes;
+     }
+     if( !duplicate ) _allInstances.push_back( inst.loc.instance );
+-    instancePosition pos;
+-    pos.begin = inst.loc.begin;
+-    pos.section = inst.loc.section;
+     if( duplicate ) {
++        _duplicateInstanceIds.insert( inst.loc.instance );
+         LazyDiagnostic diagnostic;
+         diagnostic.severity = LAZY_DIAGNOSTIC_WARNING;
+         diagnostic.entity = inst.loc.instance;
+@@ -95,9 +93,16 @@ void lazyInstMgr::addLazyInstance( namedLazyInstance inst ) {
+         diagnostic.message = "duplicate instance identifier";
+         emitDiagnostic( diagnostic );
+     }
+-    _instanceStreamPos.insert( inst.loc.instance, pos );
++    if( !duplicate ) {
++        instancePosition position;
++        position.begin = inst.loc.begin;
++        position.section = inst.loc.section;
++        _instanceStreamPos.insert( inst.loc.instance,
++            packInstancePosition( position ) );
++    }
+     if( !duplicate && inst.loc.end >= inst.loc.begin ) {
+-        _instanceSourceBytes[inst.loc.instance] = inst.loc.end - inst.loc.begin;
++        const uint64_t sourceBytes = inst.loc.end - inst.loc.begin;
++        if( sourceBytes ) _instanceSourceBytes.insert( inst.loc.instance, sourceBytes );
+     }
+ 
+     if( inst.refs ) {
+@@ -140,17 +145,16 @@ LazyInstanceIdView lazyInstMgr::reverseReferences( instanceID id ) {
+ }
+ 
+ std::string lazyInstMgr::sourceRecord( instanceID id ) {
+-    instanceStreamPos_t::cvector * positions = _instanceStreamPos.find( id );
+-    std::map<instanceID, uint64_t>::const_iterator bytes = _instanceSourceBytes.find( id );
+-    if( !positions || positions->size() != 1 || bytes == _instanceSourceBytes.end() ||
+-            bytes->second == 0 ) {
++    const positionAndSection packed = _instanceStreamPos.find( id );
++    const uint64_t sourceBytes = _instanceSourceBytes.find( id );
++    if( !packed || !sourceBytes || _duplicateInstanceIds.count( id ) ) {
+         return std::string();
+     }
+-    const instancePosition & position = positions->front();
++    const instancePosition position = unpackInstancePosition( packed );
+     if( position.section >= _dataSections.size() || !_dataSections[position.section] ) {
+         return std::string();
+     }
+-    return _dataSections[position.section]->sourceRecord( position.begin, bytes->second );
++    return _dataSections[position.section]->sourceRecord( position.begin, sourceBytes );
+ }
+ 
+ void lazyInstMgr::observeScan( fileID file, lazyFileOffset offset, lazyFileOffset fileSize ) {
+@@ -254,8 +258,8 @@ void lazyInstMgr::validateReferences() {
+                 diagnostic.entity = current.key;
+                 const char * type = typeFromFile( current.key );
+                 if( type ) diagnostic.type = type;
+-                instanceStreamPos_t::cvector * positions = _instanceStreamPos.find( current.key );
+-                if( positions && !positions->empty() ) diagnostic.offset = positions->front().begin;
++                const positionAndSection packed = _instanceStreamPos.find( current.key );
++                if( packed ) diagnostic.offset = unpackInstancePosition( packed ).begin;
+                 std::ostringstream message;
+                 message << "reference to missing instance #" << *ref;
+                 diagnostic.message = message.str();
+@@ -297,10 +301,8 @@ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSee
+         diagnostic.entity = id;
+         const char * type = typeFromFile( id );
+         if( type ) diagnostic.type = type;
+-        instanceStreamPos_t::cvector * positions = _instanceStreamPos.find( id );
+-        if( positions && !positions->empty() ) {
+-            diagnostic.offset = positions->front().begin;
+-        }
++        const positionAndSection packed = _instanceStreamPos.find( id );
++        if( packed ) diagnostic.offset = unpackInstancePosition( packed ).begin;
+         diagnostic.message = "cyclic dependency encountered while materializing instance";
+         emitDiagnostic( diagnostic );
+         return 0;
+@@ -324,42 +326,30 @@ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSee
+         instanceID _id;
+         bool _active;
+     } loading_guard( _instancesLoading, id );
+-    instanceStreamPos_t::cvector * cv;
+-    if( 0 != ( cv = _instanceStreamPos.find( id ) ) ) {
+-        switch( cv->size() ) {
+-            case 0:
++    const positionAndSection packed = _instanceStreamPos.find( id );
++    if( packed ) {
++        if( !_duplicateInstanceIds.count( id ) ) {
++            pos = unpackInstancePosition( packed );
++            //not an assert: a section that failed part way through its scan has
++            //already indexed the instances before the error under its id, and is
++            //then never registered. Those entries are bad input, not a programming
++            //error. Same test sourceRecord() already makes.
++            if( pos.section >= _dataSections.size() || !_dataSections[pos.section] ) {
+                 if( !_diagnosticCallback ) {
+-                    std::cerr << "Instance #" << id
+-                        << " not found in any section." << std::endl;
+-                }
+-                break;
+-            case 1:
+-                pos = cv->at( 0 );
+-                //not an assert: a section that failed part way through its scan has
+-                //already indexed the instances before the error under its id, and is
+-                //then never registered. Those entries are bad input, not a programming
+-                //error, and in Release the assert was compiled out and this indexed an
+-                //empty vector. Same test sourceRecord() already makes.
+-                if( pos.section >= _dataSections.size() || !_dataSections[pos.section] ) {
+-                    if( !_diagnosticCallback ) {
+-                        std::cerr << "Instance #" << id << " names data section "
+-                            << pos.section << ", which failed to index." << std::endl;
+-                    }
+-                    LazyDiagnostic diagnostic;
+-                    diagnostic.severity = LAZY_DIAGNOSTIC_ERROR;
+-                    diagnostic.entity = id;
+-                    diagnostic.offset = pos.begin;
+-                    diagnostic.message = "instance belongs to a DATA section that failed to index";
+-                    emitDiagnostic( diagnostic );
+-                    break;
+-                }
+-                if( reSeek ) {
+-                    oldPos = _dataSections[pos.section]->tellg();
+-                }
+-                inst = _dataSections[pos.section]->getRealInstance( _mainRegistry, pos.begin, id );
+-                if( reSeek ) {
+-                    _dataSections[pos.section]->seekg( oldPos );
++                    std::cerr << "Instance #" << id << " names data section "
++                        << pos.section << ", which failed to index." << std::endl;
+                 }
++                LazyDiagnostic diagnostic;
++                diagnostic.severity = LAZY_DIAGNOSTIC_ERROR;
++                diagnostic.entity = id;
++                diagnostic.offset = pos.begin;
++                diagnostic.message = "instance belongs to a DATA section that failed to index";
++                emitDiagnostic( diagnostic );
++            } else {
++                if( reSeek ) oldPos = _dataSections[pos.section]->tellg();
++                inst = _dataSections[pos.section]->getRealInstance(
++                    _mainRegistry, pos.begin, id );
++                if( reSeek ) _dataSections[pos.section]->seekg( oldPos );
+                 /* A recursive reference load may observe cancellation after
+                  * this instance began materializing.  Never cache that
+                  * partially resolved SDAI object. */
+@@ -369,8 +359,8 @@ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSee
+                     if( !isNilSTEPentity( inst ) ) delete inst;
+                     inst = 0;
+                 }
+-                break;
+-            default:
++            }
++        } else {
+                 if( !_diagnosticCallback ) {
+                     std::cerr << "Instance #" << id
+                         << " exists in multiple sections. This is not yet supported."
+@@ -383,7 +373,6 @@ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSee
+                     diagnostic.message = "instance identifier occurs in multiple DATA sections";
+                     emitDiagnostic( diagnostic );
+                 }
+-                break;
+         }
+         /* Explicit attributes are now complete.  Inverse discovery may
+          * safely revisit this instance without tripping the materialization
+@@ -396,9 +385,9 @@ SDAI_Application_instance * lazyInstMgr::loadInstance( instanceID id, bool reSee
+             _loadedInstanceCount++;
+             ++_materializations;
+             _cacheHighWater = std::max<uint64_t>( _cacheHighWater, _loadedInstanceCount );
+-            std::map<instanceID, uint64_t>::const_iterator source_size = _instanceSourceBytes.find( id );
+-            if( source_size != _instanceSourceBytes.end() ) {
+-                _residentSourceBytes += source_size->second;
++            const uint64_t sourceBytes = _instanceSourceBytes.find( id );
++            if( sourceBytes ) {
++                _residentSourceBytes += sourceBytes;
+                 _sourceBytesHighWater = std::max<uint64_t>( _sourceBytesHighWater,
+                     _residentSourceBytes );
+             }
+@@ -536,10 +525,10 @@ void lazyInstMgr::releaseBatch( const std::vector<instanceID> & instances ) {
+         _batchOwnedInstances.erase( *id );
+         deleted.push_back( inst );
+         --_loadedInstanceCount;
+-        std::map<instanceID, uint64_t>::const_iterator source_size = _instanceSourceBytes.find( *id );
+-        if( source_size != _instanceSourceBytes.end() ) {
+-            _residentSourceBytes = source_size->second <= _residentSourceBytes ?
+-                _residentSourceBytes - source_size->second : 0;
++        const uint64_t sourceBytes = _instanceSourceBytes.find( *id );
++        if( sourceBytes ) {
++            _residentSourceBytes = sourceBytes <= _residentSourceBytes ?
++                _residentSourceBytes - sourceBytes : 0;
+         }
+         ++_evictions;
+     }
