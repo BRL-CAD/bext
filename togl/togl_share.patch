@@ -1,0 +1,102 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -46,6 +46,10 @@
+   installs is used.
+ * `togl_cmake.patch`: a standalone CMake build (`CMakeLists.txt`) that
+   installs the widget as a shared library with a `pkgIndex.tcl`.
++* `togl_share.patch`: `Togl3d_ShareLists`, which gives a widget a new
++  context sharing display lists with another widget's, or a private one.
++  Togl's `-sharelist` only applies when a widget is created; a display
++  manager needs to change sharing on a widget already in use.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c	2026-12-21 03:49:41
++++ b/togl.c	2026-12-21 03:49:41
+@@ -4384,3 +4384,68 @@
+     Togl_EventProc((ClientData) togl, event);
+     return 0;
+ }
++
++int
++Togl3d_ShareLists(Togl *togl, Togl *source)
++{
++    if (!togl || !togl->Ctx || !togl->TkWin || source == togl
++            || (source && !source->Ctx) || togl->OverlayFlag
++            || FindToglWithSameContext(togl))
++        return -1;
++
++#if defined(TOGL_NSOPENGL)
++    {
++        NSOpenGLContext *ctx = [[NSOpenGLContext alloc]
++                initWithFormat:[togl->Ctx pixelFormat]
++                shareContext:source ? source->Ctx : nil];
++
++        if (ctx == nil)
++            return -1;
++        if ([NSOpenGLContext currentContext] == togl->Ctx)
++            [NSOpenGLContext clearCurrentContext];
++        [togl->Ctx clearDrawable];
++        [togl->Ctx release];
++        togl->Ctx = ctx;
++    }
++#elif defined(TOGL_X11)
++    {
++        GLXContext ctx;
++
++        if (!togl->VisInfo)
++            return -1;
++        ctx = glXCreateContext(togl->display, togl->VisInfo,
++                source ? source->Ctx : NULL,
++                glXIsDirect(togl->display, togl->Ctx));
++        if (ctx == NULL)
++            return -1;
++        if (glXGetCurrentContext() == togl->Ctx)
++            (void) glXMakeCurrent(togl->display, None, NULL);
++        glXDestroyContext(togl->display, togl->Ctx);
++        togl->Ctx = ctx;
++    }
++#elif defined(TOGL_WGL)
++    {
++        HGLRC   ctx = wglCreateContext(togl->tglGLHdc);
++
++        if (ctx == NULL)
++            return -1;
++        /* The new context must not have any objects of its own yet. */
++        if (source && !wglShareLists(source->Ctx, ctx)) {
++            wglDeleteContext(ctx);
++            return -1;
++        }
++        if (wglGetCurrentContext() == togl->Ctx)
++            (void) wglMakeCurrent(NULL, NULL);
++        wglDeleteContext(togl->Ctx);
++        togl->Ctx = ctx;
++    }
++#else
++    return -1;
++#endif
++
++    togl->contextTag = source ? source->contextTag
++            : ++togl->tpg->nextContextTag;
++    Togl_MakeCurrent(togl);
++    (void) Togl_SwapInterval(togl, togl->SwapInterval);
++    return 0;
++}
+diff -Naur a/togl.h b/togl.h
+--- a/togl.h	2026-12-21 03:49:41
++++ b/togl.h	2026-12-21 03:49:41
+@@ -108,6 +108,12 @@
+ TOGL_EXPORT Tk_Window Togl3d_TkWindow(const Togl *togl);
+ /* Pass on window events a host's own Tk handler consumed. */
+ TOGL_EXPORT int Togl3d_HandleEvent(Togl *togl, XEvent *event);
++/* Replace the widget's context with a new one of the same pixel format
++ * that shares display lists and textures with source's context, or with
++ * no other context when source is NULL.  Objects only in the old context
++ * are lost.  Widgets sharing one context (-sharecontext) or with an
++ * overlay are refused.  On failure the old context is kept. */
++TOGL_EXPORT int Togl3d_ShareLists(Togl *togl, Togl *source);
+ 
+ #  ifdef __cplusplus
+    }
