@@ -20,6 +20,7 @@ if (ENABLE_TOGL)
     togl_c_api.patch
     togl_cocoa.patch
     togl_cmake.patch
+    togl_share.patch
   )
 
   if (TARGET TK_BLD)
