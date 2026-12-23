@@ -59,6 +59,12 @@ compiler environment in the same prompt so that `icx-cl` and its runtimes
 are available alongside the Visual Studio tools. Keep this environment
 active for configure, build, and any downstream tests.
 
+The bundled Python build uses the Visual Studio generator's MSBuild, or looks
+in the active developer environment when using Ninja. To select a different
+MSBuild, configure with `-DPYTHON_MSBUILD_EXECUTABLE:FILEPATH=<path>`. If an
+existing build tree cached the old default, reconfigure with
+`-U PYTHON_MSBUILD_EXECUTABLE` to restore automatic selection.
+
 From the bext source directory, use a separate build directory for each
 compiler.
 
