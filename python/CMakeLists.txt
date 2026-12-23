@@ -16,10 +16,16 @@ RegisterDeps(PYTHON)
 set(PYTHON_INSTALL_DIR "${CMAKE_NOBUNDLE_INSTALL_PREFIX}/python")
 
 if(MSVC)
-  cmake_host_system_information(RESULT visual_studio_dir QUERY VS_17_DIR)
-  find_program(PYTHON_MSBUILD_EXECUTABLE MSBuild.exe
-    HINTS "${visual_studio_dir}/MSBuild/Current/Bin"
-    NO_DEFAULT_PATH REQUIRED)
+  if(PYTHON_MSBUILD_EXECUTABLE)
+    set(python_msbuild "${PYTHON_MSBUILD_EXECUTABLE}")
+  elseif(CMAKE_VS_MSBUILD_COMMAND)
+    set(python_msbuild "${CMAKE_VS_MSBUILD_COMMAND}")
+  else()
+    find_program(python_msbuild NAMES MSBuild.exe
+      HINTS ENV VSINSTALLDIR
+      PATH_SUFFIXES MSBuild/Current/Bin
+      NO_CACHE REQUIRED)
+  endif()
 
   if(CMAKE_GENERATOR_PLATFORM STREQUAL "ARM64")
     message(FATAL_ERROR
@@ -51,11 +57,11 @@ if(MSVC)
     URL "${CMAKE_CURRENT_SOURCE_DIR}/cpython"
     PATCH_COMMAND ${PYTHON_PATCH_COMMAND}
     CONFIGURE_COMMAND ""
-    BUILD_COMMAND "${PYTHON_MSBUILD_EXECUTABLE}"
+    BUILD_COMMAND "${python_msbuild}"
       <SOURCE_DIR>/PCbuild/_freeze_module.vcxproj ${PYTHON_MSBUILD_ARGS}
-    COMMAND "${PYTHON_MSBUILD_EXECUTABLE}"
+    COMMAND "${python_msbuild}"
       <SOURCE_DIR>/PCbuild/python.vcxproj ${PYTHON_MSBUILD_ARGS}
-    COMMAND "${PYTHON_MSBUILD_EXECUTABLE}"
+    COMMAND "${python_msbuild}"
       <SOURCE_DIR>/PCbuild/unicodedata.vcxproj ${PYTHON_MSBUILD_ARGS}
     INSTALL_COMMAND "${CMAKE_COMMAND}"
       -DSOURCE_DIR=<SOURCE_DIR>
