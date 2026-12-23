@@ -19,15 +19,15 @@ and never modify the caller's `PATH`.
 Windows examples:
 
 ```powershell
-./bext-cmake.ps1 --preset auto
-./bext-cmake.ps1 --build build/auto/Release --config Release --parallel 8
+./bext-cmake.ps1 --preset everything
+./bext-cmake.ps1 --build build/everything/Release --config Release --parallel 8
 ```
 
 POSIX and MSYS/MinGW examples:
 
 ```sh
-./bext-cmake.sh --preset auto
-./bext-cmake.sh --build build/auto/Release --config Release --parallel 8
+./bext-cmake.sh --preset everything
+./bext-cmake.sh --build build/everything/Release --config Release --parallel 8
 ```
 
 Set `BEXT_BOOTSTRAP_OFFLINE=ON` to forbid network access; the exact pinned
