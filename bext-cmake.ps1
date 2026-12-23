@@ -35,6 +35,11 @@ function Remove-BootstrapTree([string] $Path) {
     if (-not $fullPath.StartsWith($requiredPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to remove path outside bootstrap tools: $fullPath"
     }
+    # Strips the Read-Only and Hidden flags recursively from the clone folder
+    Get-ChildItem -Path $Path -Recurse -Force | ForEach-Object {
+        if ($_.IsReadOnly) { $_.IsReadOnly = $false }
+        if ($_.Attributes -match "Hidden") { $_.Attributes = $_.Attributes -bxor [System.IO.FileAttributes]::Hidden }
+    }
     if (Test-Path -LiteralPath $fullPath) {
         Remove-Item -LiteralPath $fullPath -Recurse -Force
     }
@@ -76,7 +81,7 @@ if (-not (Test-Path -LiteralPath $cmakeExecutable) -or
                 throw "CMake tag $cmakeTag resolved to $actualRevision instead of $cmakeRevision"
             }
             Remove-BootstrapTree $sourceRoot
-            Move-Item -LiteralPath $cloneRoot -Destination $sourceRoot
+            Move-Item -LiteralPath $cloneRoot -Destination $sourceRoot -Force
         } finally {
             Remove-BootstrapTree $cloneRoot
         }
