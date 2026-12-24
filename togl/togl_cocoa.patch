@@ -325,7 +325,21 @@ diff -Naur a/togl.c b/togl.c
      {
  
  #if TK_MAJOR_VERSION >= 9
-@@ -2943,6 +3096,108 @@
+@@ -2793,8 +2946,12 @@
+     }
+ #endif
+ 
+-    /* Request the X window to be displayed */
++    /* Request the X window to be displayed.  On Aqua leave this to Tk:
++     * mapping here marks the toplevel as needing a redraw, and macOS never
++     * draws a hidden one, so Tk would keep rescheduling the redraw. */
++#if !defined(TOGL_NSOPENGL)
+     (void) XMapWindow(dpy, window);
++#endif
+ 
+ #if defined(TOGL_AGL)
+     if (togl->ShareContext && FindTogl(togl, togl->ShareContext)) {
+@@ -2943,6 +3100,108 @@
      }
  #endif /* TOGL_AGL */
  
@@ -434,7 +448,7 @@ diff -Naur a/togl.c b/togl.c
  #if defined(TOGL_X11)
      /* Check for a single/double buffering snafu */
      {
-@@ -2962,7 +3217,7 @@
+@@ -2962,7 +3221,7 @@
      if (!togl->RgbaFlag) {
          int     index_size;
  
@@ -443,7 +457,7 @@ diff -Naur a/togl.c b/togl.c
          GLint   index_bits;
  
          glGetIntegerv(GL_INDEX_BITS, &index_bits);
-@@ -3082,6 +3337,15 @@
+@@ -3082,6 +3341,15 @@
      /* remove from linked list */
      RemoveFromList(togl);
  
@@ -459,7 +473,7 @@ diff -Naur a/togl.c b/togl.c
      togl->TkWin = NULL;
      if (tkwin != NULL && Tk_WindowId(tkwin) != DUMMY_WINDOW) {
  
-@@ -3092,6 +3356,16 @@
+@@ -3092,6 +3360,16 @@
          }
  #endif
  
@@ -476,7 +490,7 @@ diff -Naur a/togl.c b/togl.c
  #if defined(TOGL_X11)
          if (togl->Ctx) {
              if (FindToglWithSameContext(togl) == NULL)
-@@ -3164,7 +3438,7 @@
+@@ -3164,7 +3442,7 @@
        case ConfigureNotify:
           if (togl->Width == Tk_Width(togl->TkWin)
                            && togl->Height == Tk_Height(togl->TkWin)) {
@@ -485,7 +499,7 @@ diff -Naur a/togl.c b/togl.c
                // Even though the size hasn't changed,
                // it's position on the screen may have.
                SetMacBufRect(togl);
-@@ -3182,7 +3456,7 @@
+@@ -3182,7 +3460,7 @@
                (void) XRaiseWindow(Tk_Display(togl->TkWin), togl->OverlayWindow);
            }
  #endif
@@ -494,7 +508,7 @@ diff -Naur a/togl.c b/togl.c
            SetMacBufRect(togl);
  #endif
            Togl_MakeCurrent(togl);
-@@ -3215,6 +3489,8 @@
+@@ -3215,6 +3493,8 @@
            aglSetDrawable(togl->Ctx, d);
            SetMacBufRect(togl);
        }
@@ -503,7 +517,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
            break;
        case UnmapNotify:
-@@ -3229,6 +3505,11 @@
+@@ -3229,6 +3509,11 @@
             */
            aglSetDrawable(togl->Ctx, NULL);
        }
@@ -515,7 +529,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
            break;
        case DestroyNotify:
-@@ -3280,6 +3561,8 @@
+@@ -3280,6 +3565,8 @@
          glXSwapBuffers(Tk_Display(togl->TkWin), Tk_WindowId(togl->TkWin));
  #elif defined(TOGL_AGL)
          aglSwapBuffers(togl->Ctx);
@@ -524,7 +538,7 @@ diff -Naur a/togl.c b/togl.c
  #endif
      } else {
          glFlush();
-@@ -3549,7 +3832,7 @@
+@@ -3549,7 +3836,7 @@
  #elif defined(TOGL_WGL)
      return Win32AllocColor(togl, red, green, blue);
  
@@ -533,7 +547,7 @@ diff -Naur a/togl.c b/togl.c
      /* still need to implement this on Mac... */
      return 0;
  
-@@ -3713,7 +3996,7 @@
+@@ -3713,7 +4000,7 @@
  
      sprintf (sDebugBuf, "Font: %s Size: %d (%d, %d)\n", fa.family, fa.size, first, last); DEBUG_OUT (sDebugBuf);
  
@@ -542,7 +556,7 @@ diff -Naur a/togl.c b/togl.c
      first =   0;
      last  = 255;
  #  endif
-@@ -3735,6 +4018,10 @@
+@@ -3735,6 +4022,10 @@
      glXUseXFont(fontinfo->fid, first, count, (int) fontbase + first);
  #  elif defined(TOGL_AGL)
      aglUseFont(togl->Ctx, 1, 0, atoi(fontsize), first, count, fontbase + first);
@@ -553,7 +567,7 @@ diff -Naur a/togl.c b/togl.c
  #  endif
  
      /* Record the list base and number of display lists for
-@@ -3791,6 +4078,8 @@
+@@ -3791,6 +4082,8 @@
                  Tk_WindowId(togl->TkWin), togl->Ctx);
  #elif defined(TOGL_AGL)
          (void) aglSetCurrentContext(togl->Ctx);
