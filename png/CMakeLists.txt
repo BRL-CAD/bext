@@ -27,7 +27,9 @@ if (ENABLE_PNG)
     CATEGORY AUXILIARY_TOOL
     PATTERNS "(^|/)(bin|libexec)/(pngfix|png-fix-itxt)([.]exe)?$")
 
-  set(PNG_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/png.patch")
+  set(PNG_PATCH_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/png.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/checksym-awk.patch")
   git_submodule_init(libpng CMakeLists.txt
     PATCH_FILES ${PNG_PATCH_FILES}
     PATCH_COMMAND_VAR PNG_PATCH_COMMAND)
@@ -36,7 +38,6 @@ if (ENABLE_PNG)
   if (TARGET ZLIB_BLD)
     set(Z_PREFIX_STR "brl_")
   endif (TARGET ZLIB_BLD)
-
   ExternalProject_Add(PNG_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
