@@ -330,10 +330,10 @@ diff -Naur a/togl.c b/togl.c
  #endif
  
 -    /* Request the X window to be displayed */
-+    /* Request the X window to be displayed.  On Aqua leave this to Tk:
-+     * mapping here marks the toplevel as needing a redraw, and macOS never
-+     * draws a hidden one, so Tk would keep rescheduling the redraw. */
-+#if !defined(TOGL_NSOPENGL)
++    /* Request the X window to be displayed.  On X11 and Aqua leave this to
++     * Tk: mapping here shows widgets Tk has not placed, and on Aqua leaves
++     * Tk rescheduling a redraw that macOS never does for a hidden window. */
++#if !defined(TOGL_NSOPENGL) && !defined(TOGL_X11)
      (void) XMapWindow(dpy, window);
 +#endif
  
