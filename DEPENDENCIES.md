@@ -68,6 +68,7 @@ can be applied without the later art rendering enhancements.
 | `ncurses` | `USE_OSPRAY` | `install` | `patch` | [repository](https://github.com/BRL-CAD/ncurses) |
 | `netpbm` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/netpbm) |
 | `ninja` | `USE_APPLESEED`, `USE_OSPRAY` | `noinstall` | — | [repository](https://github.com/BRL-CAD/ninja.git) |
+| `obol` | `USE_BRLCAD` | `install` | `osmesa` | [repository](https://github.com/starseeker/obol) |
 | `occt` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/Open-Cascade-SAS/OCCT) |
 | `oidn` | `USE_OSPRAY` | `install` | `ispc`, `onetbb`, `python` | [repository](https://github.com/BRL-CAD/oidn) |
 | `onetbb` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/oneTBB) |

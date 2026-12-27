@@ -103,6 +103,26 @@ For preparing, declaring, and adopting a snapshot, see the
 [maintainer guide](MAINTAINING.md#dependency-lifecycle) and its
 [pugixml walkthrough](MAINTAINING.md#example-pugixml-from-local-snapshot-to-submodule).
 
+## Obol for scene graph rendering
+
+Place an Obol checkout in `obol/obol` to include it in the BRL-CAD dependency
+group. To test the reviewed snapshot, run these commands from the bext source
+directory.
+
+```sh
+git clone https://github.com/starseeker/obol.git obol/obol
+git -C obol/obol checkout --detach 8bd92ccc79189e396d6e5f489e3b40124d674c20
+cmake --preset auto -B build/obol
+cmake --build build/obol --config Release --target OBOL_BLD-install
+```
+
+The wrapper installs the shared library, headers and `Obol::Obol` CMake
+target. Obol detects system OpenGL and uses bext's OSMesa for software
+rendering when bext builds it. No Obol submodules are needed. Omit
+`--target OBOL_BLD-install` to build the full bundle for BRL-CAD and set
+`BRLCAD_EXT_DIR` to the bext build directory. Use `-DENABLE_OBOL=OFF` to
+skip the checkout.
+
 ## Open CASCADE for the FreeCAD importer
 
 Place the upstream OCCT 8.0.2 source in `occt/OCCT` to include it in the

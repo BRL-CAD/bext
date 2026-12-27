@@ -1,5 +1,5 @@
 # Decide if we're using osmesa
-cad_enable(OSMESA "libdm")
+cad_enable(OSMESA "libdm;libBObol")
 
 bext_enable(OSMESA)
 
