@@ -196,7 +196,20 @@ if (QT_CMAKE_OPTS)
   list(APPEND qt_configure_args -- ${QT_CMAKE_OPTS})
 endif ()
 
-execute_process(COMMAND @QT_SOURCE_DIR@/${CONFIG_FILE} ${qt_configure_args} RESULT_VARIABLE QT_RET WORKING_DIRECTORY @QT_BUILD_DIR@ OUTPUT_VARIABLE MSG ERROR_VARIABLE MSG)
+# Qt invokes cmake by name and chooses its generator by looking for ninja.
+# Limit these search paths to the configure script and its children.
+get_filename_component(qt_cmake_dir "@CMAKE_COMMAND@" DIRECTORY)
+cmake_path(CONVERT "$ENV{PATH}" TO_CMAKE_PATH_LIST qt_tool_path)
+list(PREPEND qt_tool_path "${qt_cmake_dir}")
+if("@NINJA_TARGET@" STREQUAL "1")
+  get_filename_component(qt_ninja_dir "@NINJA_EXECUTABLE@" DIRECTORY)
+  list(PREPEND qt_tool_path "${qt_ninja_dir}")
+endif()
+cmake_path(CONVERT "${qt_tool_path}" TO_NATIVE_PATH_LIST qt_tool_path)
+set(ENV{PATH} "${qt_tool_path}")
+execute_process(COMMAND "@QT_SOURCE_DIR@/${CONFIG_FILE}" ${qt_configure_args}
+  RESULT_VARIABLE QT_RET WORKING_DIRECTORY "@QT_BUILD_DIR@"
+  OUTPUT_VARIABLE MSG ERROR_VARIABLE MSG)
 
 if (QT_RET)
   message(FATAL_ERROR "Qt configure failed: ${MSG}\n")

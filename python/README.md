@@ -1,35 +1,37 @@
-# Private Python bootstrap prototype
+# Private Python and Ninja
 
-This package can build CPython from pinned source and stage it under
-`noinstall`. The private build never installs into or imports from a system
-Python installation.
+Appleseed, OSPRay, and additional Qt modules normally use system Python 3.8
+or newer. Appleseed and OSPRay also select Ninja for nested builds. Qt Base
+and SVG alone do not require Python.
 
-Appleseed and OSPRay configurations first look for a suitable system Python.
-Set `ENABLE_PYTHON=ON` to force the private build. If no system interpreter is
-available, the private build is selected automatically; setting
-`ENABLE_PYTHON=OFF` makes a missing system interpreter a configuration error.
-The reduced Qt Base and Qt SVG build disables its Python-backed SBOM tooling
-and does not require Python. Setting `QT_ADDITIONAL_MODULES` enables the same
-system-or-private Python selection because optional Qt modules may use Python
-during their builds.
+* Omit `ENABLE_PYTHON` and `ENABLE_NINJA` for automatic selection. Missing
+  tools are built under `noinstall` when supported.
+* `ENABLE_ALL=ON` (including the `everything` preset) prefers private tools.
+  MinGW always requires system Python.
+* Set the corresponding option to `ON` to request the private tool or
+  `OFF` to require the system tool. Use `Python3_EXECUTABLE` and
+  `NINJA_EXECUTABLE` to specify system executable paths. Private builds
+  leave these cache entries untouched.
+* For build directories created with the earlier prototype, clear the old
+  cached choices with `-UENABLE_PYTHON -UENABLE_NINJA -UPython3_EXECUTABLE
+  -UNINJA_EXECUTABLE` once before reconfiguring.
 
-On Windows, the build uses MSBuild directly rather than CPython's `build.bat`.
-That avoids `find_python.bat`, NuGet, and any bootstrap interpreter. A native
+The private interpreter ignores Python environment variables and user site
+packages. Scripts retain their own directory on the import path so they can
+load adjacent helpers. Both platforms run `TestPythonIsolation.cmake` during
+installation with deliberately invalid Python environment settings and
+verify zlib-ng compression and CRC support.
+
+On POSIX, configure and make build the patched CPython sources. Both
+`binascii` and `zlib` link to bext's prefixed static zlib-ng archive.
+
+On Windows, invoking MSBuild directly avoids `find_python.bat`, NuGet,
+and any bootstrap interpreter. A native
 `_freeze_module` executable generates the required frozen standard-library
 headers before `pythoncore` is compiled. The only separately built extension is
 `unicodedata`; zlib and `binascii` are compiled into the core from bext's pinned
-zlib source.
+zlib-ng source.
 
-The launcher uses CPython's isolated configuration defaults, which ignore
-Python environment variables and user site packages. It deliberately retains
-the invoked script directory so dependency build scripts can import adjacent
-helpers. `StagePython.cmake` verifies the staged runtime before installation is
-considered complete.
-
-The Windows x64 MSVC path is validated. Win32 follows the same project layout
-but is not yet exercised. Windows ARM64 needs a native build-host stage for the
-freeze generator. The POSIX configure/make path is present but still needs
-Linux and macOS validation. A pure-MinGW source bootstrap is not yet
-implemented; it is tracked as follow-up work because upstream CPython's native
-Windows build is MSVC-oriented. The separate CMake launcher can configure and
-build this package without either tool being installed on `PATH`.
+The native Windows bootstrap targets x64 MSVC. Win32 is unverified.
+ARM64 needs a native build-host stage for the freeze generator. Building
+CPython with MinGW is tracked in [TODO](../TODO).

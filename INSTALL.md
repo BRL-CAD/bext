@@ -8,7 +8,7 @@ flow and option behavior, see [README.md](README.md).
 All builds need:
 
 * Git 2.31 or newer for CMake-driven submodule population
-* CMake 3.26 or newer
+* CMake 3.26 or newer, installed or [built from source](bootstrap/README.md)
 * A modern C compiler
 * A modern C++ compiler
 
@@ -18,10 +18,12 @@ Additional requirements depend on the enabled stacks:
   `bison` if they are already installed.  If they are not and `bext`
   needs to build them locally on non-Windows platforms, a working
   Autotools stack is also needed.
-* `USE_QT`, `USE_APPLESEED`, or `USE_OSPRAY` need Python 3 available
-  to the build.
+* Appleseed, OSPRay, and additional Qt modules use Python 3.8 or newer.
+  The [private Python build](python/README.md) is available on POSIX and
+  MSVC. Qt Base and SVG alone do not require Python.
+* Selecting Ninja as the top-level generator requires Ninja at configure time.
+  The private Ninja build serves nested builds only.
 * `USE_OSPRAY` needs `m4`.
-* `BEXT_DISCARD_WORK=ON` needs Python 3.8 or newer.
 
 # MinGW-w64 on Windows
 
@@ -37,7 +39,8 @@ To use MSYS2's Qt libraries with the standard `auto` profile, also install
 `mingw-w64-ucrt-x86_64-qt6-base` and `mingw-w64-ucrt-x86_64-qt6-svg`.
 Pass `-DENABLE_QT=ON` when configuring to build bext's pinned Qt Base and Qt
 SVG sources. The `everything` preset enables all six `USE_*` groups and
-builds Qt from those sources.
+builds Qt from those sources. On MinGW it uses the installed Python even
+with `ENABLE_ALL=ON`. Explicit `ENABLE_PYTHON=ON` requires MSVC on Windows.
 
 Keep the source and build paths free of spaces for the Tcl and Tk configure
 scripts. Run these commands from the bext source directory.
@@ -54,7 +57,7 @@ test.
 # MSVC and Intel oneAPI on Windows
 
 Use an x64 Visual Studio developer command prompt with Git, CMake, Ninja,
-Python 3, and NASM available. For an Intel build, initialize the oneAPI
+and NASM available. For an Intel build, initialize the oneAPI
 compiler environment in the same prompt so that `icx-cl` and its runtimes
 are available alongside the Visual Studio tools. Keep this environment
 active for configure, build, and any downstream tests.
@@ -410,9 +413,6 @@ sudo apt install autotools-dev autoconf
 ```
 
 # Windows
-
-If you enable Qt, Appleseed, or OSPRay, make sure Python 3 is installed and
-available in the build environment.
 
 Keep the source and build directories close to the drive root when possible.
 Some Windows build tools still have path length limits, even though bext enables

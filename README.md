@@ -19,7 +19,10 @@ Submodules are populated on demand during configure.  For checkout and
 platform setup details, see [INSTALL.md](INSTALL.md).
 
 CMake 3.26 or newer supports both the presets and the raw configure equivalents
-below.
+below. To build CMake from pinned source, substitute `./bext-cmake.sh` or
+`.\bext-cmake.cmd` for `cmake` in both commands. See the
+[tool bootstrap instructions](bootstrap/README.md) for prerequisites and
+the [Python and Ninja selection rules](python/README.md).
 
 # Optional bootstrap
 

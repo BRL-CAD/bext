@@ -1,7 +1,4 @@
 if(NOT ENABLE_PYTHON)
-  if(NOT Python3_Interpreter_FOUND)
-    message(FATAL_ERROR "System Python selection did not provide an interpreter")
-  endif()
   return()
 endif()
 
@@ -9,13 +6,14 @@ set(PYTHON_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/python_no_regen.patch")
 git_submodule_init(cpython PCbuild/pythoncore.vcxproj
   PATCH_FILES ${PYTHON_PATCH_FILES}
   PATCH_COMMAND_VAR PYTHON_PATCH_COMMAND)
-set(PYTHON_ZLIB_NG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../zlib-ng/zlib-ng")
-git_submodule_init(../zlib-ng/zlib-ng zlib-ng.h.in)
 RegisterDeps(PYTHON)
 
-set(PYTHON_INSTALL_DIR "${CMAKE_NOBUNDLE_INSTALL_PREFIX}/python")
+set(python_probe "${CMAKE_COMMAND}" "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/TestPythonIsolation.cmake")
 
 if(MSVC)
+  set(PYTHON_ZLIB_NG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../zlib-ng/zlib-ng")
+  git_submodule_init(../zlib-ng/zlib-ng zlib-ng.h.in)
   if(PYTHON_MSBUILD_EXECUTABLE)
     set(python_msbuild "${PYTHON_MSBUILD_EXECUTABLE}")
   elseif(CMAKE_VS_MSBUILD_COMMAND)
@@ -69,38 +67,38 @@ if(MSVC)
       -DINSTALL_DIR=${PYTHON_INSTALL_DIR}
       -DPYTHON_DLL=${PYTHON_DLL}
       -P "${CMAKE_CURRENT_SOURCE_DIR}/StagePython.cmake"
+    COMMAND ${python_probe}
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     LOG_BUILD ${EXT_BUILD_QUIET}
     LOG_INSTALL ${EXT_BUILD_QUIET}
     LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
     STEP_TARGETS install)
-
-  set(Python3_EXECUTABLE "${PYTHON_INSTALL_DIR}/python.exe"
-    CACHE FILEPATH "Private Python interpreter" FORCE)
-elseif(WIN32)
-  message(FATAL_ERROR
-    "The source-only Windows Python bootstrap currently requires MSVC")
 else()
-  find_program(PYTHON_MAKE_EXECUTABLE NAMES gmake make REQUIRED)
+  # Link both extension modules to the prefixed archive so the private
+  # interpreter remains usable after the bundle is relocated or pruned.
+  get_target_property(python_zlib ZLIB_BLD BEXT_STATIC_LIBRARY)
   ExternalProject_Add(PYTHON_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/cpython"
+    PATCH_COMMAND ${PYTHON_PATCH_COMMAND}
+    # The submodule's relative Git pointer is invalid in the copied sources.
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env
-      "CPPFLAGS=-I${CMAKE_BUNDLE_INSTALL_PREFIX}/${INCLUDE_DIR}"
-      "LDFLAGS=-L${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}"
+      "HAS_GIT=no-repository"
+      "CC=${CMAKE_C_COMPILER}"
+      "ZLIB_CFLAGS=-I${CMAKE_BUNDLE_INSTALL_PREFIX}/${INCLUDE_DIR}"
+      "ZLIB_LIBS=${python_zlib}"
       <SOURCE_DIR>/configure
       --prefix=${PYTHON_INSTALL_DIR}
+      --disable-test-modules
       --without-ensurepip
-    BUILD_COMMAND "${PYTHON_MAKE_EXECUTABLE}" -j${BEXT_BUILD_JOBS}
-    INSTALL_COMMAND "${PYTHON_MAKE_EXECUTABLE}" install
+    BUILD_COMMAND ${BEXT_MAKE_COMMAND} -j${BEXT_BUILD_JOBS}
+    INSTALL_COMMAND ${BEXT_MAKE_COMMAND} install
+    COMMAND ${python_probe}
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
     LOG_CONFIGURE ${EXT_BUILD_QUIET}
     LOG_BUILD ${EXT_BUILD_QUIET}
     LOG_INSTALL ${EXT_BUILD_QUIET}
     LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
     STEP_TARGETS install)
-
-  set(Python3_EXECUTABLE "${PYTHON_INSTALL_DIR}/bin/python3"
-    CACHE FILEPATH "Private Python interpreter" FORCE)
 endif()
 
 TargetInstallDeps(PYTHON PYTHON_DEPENDS)

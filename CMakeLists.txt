@@ -503,47 +503,20 @@ add_project(plief)
 # may be having on other external projects in other files.
 ###############################################################################
 
-# zlib-ng compatibility compression/decompression library
-# https://github.com/zlib-ng/zlib-ng
-set(BEXT_PYTHON_MINIMUM_VERSION 3.8)
-set(bext_python_preference_defined OFF)
-if(DEFINED ENABLE_PYTHON)
-  set(bext_python_preference_defined ON)
-endif()
+include(CMake/BextBuildTools.cmake)
 set(bext_python_needed OFF)
-if(USE_APPLESEED OR USE_OSPRAY)
+if(USE_APPLESEED OR USE_OSPRAY OR (USE_QT AND (QT_ADDITIONAL_MODULES OR ENABLE_PYTHON)))
   set(bext_python_needed ON)
-elseif(USE_QT AND QT_ADDITIONAL_MODULES)
-  set(bext_python_needed ON)
-elseif(USE_QT AND ENABLE_PYTHON)
-  set(bext_python_needed ON)
-endif()
-if(bext_python_needed)
-  bext_enable_all_default(PYTHON python)
-  if(NOT ENABLE_PYTHON OR DISABLE_PYTHON)
-    find_package(Python3 ${BEXT_PYTHON_MINIMUM_VERSION} QUIET
-      COMPONENTS Interpreter)
-  endif()
-  if(Python3_Interpreter_FOUND AND (NOT ENABLE_PYTHON OR DISABLE_PYTHON))
-    set(ENABLE_PYTHON OFF CACHE BOOL
-      "Build the private Python interpreter" FORCE)
-  elseif(DISABLE_PYTHON OR (bext_python_preference_defined AND
-      NOT ENABLE_PYTHON))
-    message(FATAL_ERROR
-      "Python ${BEXT_PYTHON_MINIMUM_VERSION} or newer is required when the private Python build is disabled")
-  else()
-    set(ENABLE_PYTHON ON CACHE BOOL
-      "Build the private Python interpreter" FORCE)
+  bext_select_build_tool(PYTHON)
+  if(ENABLE_PYTHON)
+    if(DISABLE_ZLIB OR (DEFINED ENABLE_ZLIB AND NOT ENABLE_ZLIB))
+      message(FATAL_ERROR "The private Python build requires bundled zlib")
+    endif()
+    set(ENABLE_ZLIB ON)
   endif()
 endif()
-unset(bext_python_preference_defined)
 
-if(ENABLE_PYTHON)
-  if(DEFINED ENABLE_ZLIB AND NOT ENABLE_ZLIB)
-    message(FATAL_ERROR "The private Python build requires bundled zlib")
-  endif()
-  set(ENABLE_ZLIB ON CACHE BOOL "Enable zlib build" FORCE)
-endif()
+# zlib-ng compatibility compression/decompression library
 add_project(zlib-ng GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
 
 # Private Python interpreter used by dependency build systems
@@ -553,6 +526,9 @@ endif()
 unset(bext_python_needed)
 
 # Ninja build executor used by LLVM and other large dependency builds
+if(USE_APPLESEED OR USE_OSPRAY)
+  bext_select_build_tool(NINJA)
+endif()
 add_project(ninja GROUPS "APPLESEED;OSPRAY")
 
 # LLVM - code generation support, add it as EARLY as possible

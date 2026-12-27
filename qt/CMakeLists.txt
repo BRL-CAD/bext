@@ -143,6 +143,9 @@ if (ENABLE_QT)
   if(QT_ADDITIONAL_MODULES)
     list(APPEND Qt6_DEPENDS PYTHON)
   endif()
+  if(TARGET NINJA_BLD)
+    list(APPEND Qt6_DEPENDS NINJA)
+  endif()
   RegisterDeps(Qt6)
 
   include("${CMAKE_CURRENT_SOURCE_DIR}/qt_dependencies.cmake")
@@ -203,7 +206,7 @@ if (ENABLE_QT)
   file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake"
     qt_runtime_script_hash)
   string(SHA256 QT_CONFIG_SIGNATURE
-    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}")
+    "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}|${NINJA_EXECUTABLE}")
 
   set(QT_SOURCE_ARGUMENTS SOURCE_DIR "${QT_SOURCE_DIR}")
   if (QT_EXTRA_PATCHES)
@@ -346,6 +349,7 @@ if (ENABLE_QT)
       ${patch_arguments}
       CMAKE_GENERATOR Ninja
       CMAKE_ARGS
+      $<$<BOOL:${NINJA_EXECUTABLE}>:-DCMAKE_MAKE_PROGRAM=${NINJA_EXECUTABLE}>
       -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
       -DQt6_DIR=${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}/cmake/Qt6
       -DQt6_ROOT=${CMAKE_BUNDLE_INSTALL_PREFIX}

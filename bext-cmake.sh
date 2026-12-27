@@ -27,6 +27,8 @@ install_root="$tools_root/cmake-$cmake_version-$platform"
 cmake_executable="$install_root/bin/$executable_name"
 ctest_executable="$install_root/bin/ctest${executable_name#cmake}"
 cpack_executable="$install_root/bin/cpack${executable_name#cmake}"
+runtime_data="$install_root/share/cmake-${cmake_version%.*}"
+stamp="$install_root/.bootstrap-revision"
 
 remove_bootstrap_tree()
 {
@@ -37,7 +39,9 @@ remove_bootstrap_tree()
     esac
 }
 
-if [ ! -x "$cmake_executable" ] || [ ! -x "$ctest_executable" ] || [ ! -x "$cpack_executable" ]; then
+if [ ! -x "$cmake_executable" ] || [ ! -x "$ctest_executable" ] || [ ! -x "$cpack_executable" ] ||
+    [ ! -f "$runtime_data/Modules/CMake.cmake" ] || [ ! -d "$runtime_data/Templates" ] ||
+    [ ! -f "$stamp" ] || [ "$(cat "$stamp")" != "$cmake_revision" ]; then
     mkdir -p "$tools_root"
     source_ready=false
     if [ -f "$source_root/Source/CMakeVersion.cmake" ] &&
@@ -79,7 +83,8 @@ if [ ! -x "$cmake_executable" ] || [ ! -x "$ctest_executable" ] || [ ! -x "$cpac
             make_program=make
         fi
     fi
-    mkdir -p "$build_root" "$install_root/bin" "$install_root/share/cmake-${cmake_version%.*}"
+    mkdir -p "$build_root" "$install_root/bin" "$runtime_data"
+    rm -f "$stamp"
     (
         cd "$build_root"
         "$source_root/bootstrap" --parallel="$jobs" --prefix="$install_root" -- \
@@ -89,8 +94,11 @@ if [ ! -x "$cmake_executable" ] || [ ! -x "$ctest_executable" ] || [ ! -x "$cpac
     cp "$build_root/bin/$executable_name" "$cmake_executable"
     cp "$build_root/bin/ctest${executable_name#cmake}" "$ctest_executable"
     cp "$build_root/bin/cpack${executable_name#cmake}" "$cpack_executable"
-    cp -R "$source_root/Modules/." "$install_root/share/cmake-${cmake_version%.*}/Modules"
-    cp -R "$source_root/Templates/." "$install_root/share/cmake-${cmake_version%.*}/Templates"
+    cp -R "$source_root/Modules/." "$runtime_data/Modules"
+    cp -R "$source_root/Templates/." "$runtime_data/Templates"
+    # Publish completion only after the full runtime has been staged.
+    "$cmake_executable" --version >/dev/null
+    printf '%s\n' "$cmake_revision" > "$stamp"
 fi
 
 exec "$cmake_executable" "$@"

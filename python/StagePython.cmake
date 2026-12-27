@@ -19,19 +19,3 @@ file(COPY "${SOURCE_DIR}/Lib/" DESTINATION "${INSTALL_DIR}/Lib"
 foreach(unneeded IN ITEMS ctypes ensurepip idlelib test tkinter turtledemo venv)
   file(REMOVE_RECURSE "${INSTALL_DIR}/Lib/${unneeded}")
 endforeach()
-
-execute_process(
-  COMMAND "${CMAKE_COMMAND}" -E env
-    --unset=PYTHONHOME --unset=PYTHONPATH --unset=PYTHONUSERBASE
-    "${INSTALL_DIR}/python.exe" -I -c
-    "import argparse, binascii, json, pathlib, re, site, subprocess, sys, sysconfig, unicodedata, zlib; root = pathlib.Path(sys.argv[1]).resolve(); assert sys.flags.ignore_environment; assert sys.flags.no_user_site; assert not site.ENABLE_USER_SITE; assert all(pathlib.Path(p).resolve().is_relative_to(root) for p in sys.path)"
-    "${INSTALL_DIR}"
-  WORKING_DIRECTORY "${INSTALL_DIR}"
-  RESULT_VARIABLE probe_result
-  OUTPUT_VARIABLE probe_output
-  ERROR_VARIABLE probe_error)
-if(NOT probe_result EQUAL 0)
-  string(ASCII 10 LF)
-  message(FATAL_ERROR
-    "Staged Python isolation probe failed (${probe_result})${LF}${probe_output}${probe_error}")
-endif()

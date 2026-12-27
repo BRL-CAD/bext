@@ -110,3 +110,12 @@ index 8a1ecfde..74343773 100644
  
  /*
      The 'zlib' compression library provides in-memory compression and
+
+diff --git a/zlib.pc.cmakein b/zlib.pc.cmakein
+--- a/zlib.pc.cmakein
++++ b/zlib.pc.cmakein
+@@ -13,3 +13,3 @@ Requires:
+ Requires:
+-Libs: -L${libdir} -L${sharedlibdir} -lz@SUFFIX@
++Libs: -L${libdir} -L${sharedlibdir} -l@ZLIB_SHARED_OUTPUT_NAME@
+ Cflags: -I${includedir} @PKG_CONFIG_CFLAGS@
