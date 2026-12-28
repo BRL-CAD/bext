@@ -5,9 +5,11 @@ function(bext_select_build_tool tool)
   if(DISABLE_${tool} OR (DEFINED ENABLE_${tool} AND NOT ENABLE_${tool}))
     set(system_only ON)
   endif()
+  # MSVC is also true for IntelLLVM's MSVC-compatible Windows frontend.
   if(tool STREQUAL "PYTHON" AND WIN32 AND NOT MSVC AND NOT MINGW)
     if(ENABLE_PYTHON AND NOT DISABLE_PYTHON)
-      message(FATAL_ERROR "The private Windows Python build requires MSVC or native x64 MinGW")
+      message(FATAL_ERROR
+        "The private Windows Python build requires MSVC, IntelLLVM (icx-cl), or native x64 MinGW")
     endif()
     set(system_only ON)
   endif()
