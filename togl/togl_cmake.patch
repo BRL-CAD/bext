@@ -1,7 +1,7 @@
 diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,128 @@
 +# Standalone build of BRL-CAD's Togl (Tcl3D 1.0.2 based) OpenGL Tk widget.
 +#
 +# Produces a shared library exporting Togl3d_Init, the togl.h header, and
@@ -23,12 +23,14 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +set(CMAKE_FIND_FRAMEWORK LAST)
 +
 +set(TCL_VERSION_SUFFIX "8.6" CACHE STRING "Tcl/Tk library version suffix")
++# Windows library names have no dot in the version.
++string(REPLACE "." "" TCL_VERSION_NODOT "${TCL_VERSION_SUFFIX}")
 +
 +find_path(TCL_INCLUDE_DIR tcl.h HINTS ${TCL_ROOT}/include ${TCL_ROOT}/include/tcl${TCL_VERSION_SUFFIX})
 +find_path(TK_INCLUDE_DIR tk.h HINTS ${TK_ROOT}/include ${TK_ROOT}/include/tk${TCL_VERSION_SUFFIX} ${TCL_INCLUDE_DIR})
-+find_library(TCL_STUB_LIBRARY NAMES tclstub${TCL_VERSION_SUFFIX} tclstub
++find_library(TCL_STUB_LIBRARY NAMES tclstub${TCL_VERSION_SUFFIX} tclstub${TCL_VERSION_NODOT} tclstub
 +  HINTS ${TCL_ROOT}/lib ${TCL_ROOT}/${CMAKE_INSTALL_LIBDIR})
-+find_library(TK_STUB_LIBRARY NAMES tkstub${TCL_VERSION_SUFFIX} tkstub
++find_library(TK_STUB_LIBRARY NAMES tkstub${TCL_VERSION_SUFFIX} tkstub${TCL_VERSION_NODOT} tkstub
 +  HINTS ${TK_ROOT}/lib ${TK_ROOT}/${CMAKE_INSTALL_LIBDIR} ${TCL_ROOT}/lib)
 +foreach(v TCL_INCLUDE_DIR TK_INCLUDE_DIR TCL_STUB_LIBRARY TK_STUB_LIBRARY)
 +  if (NOT ${v})
@@ -72,9 +74,14 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +target_link_libraries(togl PRIVATE ${TK_STUB_LIBRARY} ${TCL_STUB_LIBRARY})
 +
 +# TkpMakeWindow comes from the Tk library itself, not the stub table, and
-+# macOS refuses undefined symbols in a shared library at link time.
-+if (APPLE)
-+  find_library(TK_LIBRARY NAMES tk${TCL_VERSION_SUFFIX} tk HINTS ${TK_ROOT}/lib)
++# macOS and Windows refuse undefined symbols in a shared library at link time.
++if (APPLE OR WIN32)
++  find_library(TK_LIBRARY NAMES
++    tk${TCL_VERSION_SUFFIX} tk${TCL_VERSION_NODOT}t tk${TCL_VERSION_NODOT} tk
++    HINTS ${TK_ROOT}/lib)
++  if (NOT TK_LIBRARY)
++    message(FATAL_ERROR "Togl: TK_LIBRARY not found; set TK_ROOT")
++  endif ()
 +  target_link_libraries(togl PRIVATE ${TK_LIBRARY})
 +endif ()
 +
