@@ -1,0 +1,24 @@
+--- a/blas/eigen_blas.def
++++ b/blas/eigen_blas.def
+@@ -1,5 +1,4 @@
+ ; Definition file for eigen_blas.dll.
+ 
+-LIBRARY eigen_blas
+ EXPORTS
+     ; Utilities
+--- a/lapack/eigen_lapack.def
++++ b/lapack/eigen_lapack.def
+@@ -1,5 +1,4 @@
+ ; Definition file for eigen_lapack.dll.
+ 
+-LIBRARY eigen_lapack
+ EXPORTS
+     ; Eigen C/C++ implementations
+--- a/lapack/eigen_lapack_cpp.def
++++ b/lapack/eigen_lapack_cpp.def
+@@ -1,5 +1,4 @@
+ ; Definition file for eigen_lapack.dll, containing only the C++ implementations.
+ 
+-LIBRARY eigen_lapack
+ EXPORTS
+     ; Eigen C/C++ implementations

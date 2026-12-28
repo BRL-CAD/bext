@@ -1,7 +1,7 @@
 diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,127 @@
 +# Standalone build of BRL-CAD's Togl (Tcl3D 1.0.2 based) OpenGL Tk widget.
 +#
 +# Produces a shared library exporting Togl3d_Init, the togl.h header, and
@@ -109,14 +109,16 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +set(TOGL_PKG_DIR "${CMAKE_INSTALL_LIBDIR}/Togl3D${PROJECT_VERSION}")
 +file(RELATIVE_PATH TOGL_PKG_TO_LIB "/${TOGL_PKG_DIR}" "/${CMAKE_INSTALL_LIBDIR}")
 +string(REGEX REPLACE "/+$" "" TOGL_PKG_TO_LIB "${TOGL_PKG_TO_LIB}")
++# The package and a linked host must load one DLL instance, so both use bin.
++# A second copy would have separate, uninitialized Tcl/Tk stub tables.
 +if (WIN32)
-+  set(TOGL_LIB_FILE "togl.dll")
-+  set(TOGL_LIB_REL "${TOGL_LIB_FILE}")
++  file(RELATIVE_PATH TOGL_PKG_TO_BIN "/${TOGL_PKG_DIR}" "/${CMAKE_INSTALL_BINDIR}")
++  set(TOGL_LIB_REL "${TOGL_PKG_TO_BIN}/$<TARGET_FILE_NAME:togl>")
 +else ()
 +  set(TOGL_LIB_FILE "${CMAKE_SHARED_LIBRARY_PREFIX}togl${CMAKE_SHARED_LIBRARY_SUFFIX}")
 +  set(TOGL_LIB_REL "${TOGL_PKG_TO_LIB}/${TOGL_LIB_FILE}")
 +endif ()
-+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/pkgIndex.tcl
++file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/pkgIndex.tcl" CONTENT
 +"package ifneeded Togl3D ${PROJECT_VERSION} \\
 +    [list load [file join $dir ${TOGL_LIB_REL}] Togl3d]
 +")
@@ -126,10 +128,7 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +  LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 +  ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 +install(FILES togl.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/togl)
-+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pkgIndex.tcl DESTINATION ${TOGL_PKG_DIR})
-+if (WIN32)
-+  install(FILES $<TARGET_FILE:togl> DESTINATION ${TOGL_PKG_DIR})
-+endif ()
++install(FILES "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/pkgIndex.tcl" DESTINATION ${TOGL_PKG_DIR})
 diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad

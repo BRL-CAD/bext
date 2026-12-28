@@ -29,6 +29,10 @@ if (ENABLE_EIGEN)
     list(APPEND EIGEN_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/eigen_msvc.patch")
   endif (MSVC)
+  if (MINGW)
+    list(APPEND EIGEN_PATCH_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/eigen_mingw_exports.patch")
+  endif ()
 
   git_submodule_init(eigen CMakeLists.txt
     PATCH_FILES ${EIGEN_PATCH_FILES}

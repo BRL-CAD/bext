@@ -21,7 +21,8 @@ if (ENABLE_ISPC)
     "${CMAKE_CURRENT_SOURCE_DIR}/ispc_flex_header.patch")
   if (MINGW)
     list(APPEND ISPC_PATCH_FILES
-      "${CMAKE_CURRENT_SOURCE_DIR}/ispc_mingw.patch")
+      "${CMAKE_CURRENT_SOURCE_DIR}/ispc_mingw.patch"
+      "${CMAKE_CURRENT_SOURCE_DIR}/ispc_mingw_target.patch")
   elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
     list(APPEND ISPC_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/ispc_msvc_clang_ast.patch")
