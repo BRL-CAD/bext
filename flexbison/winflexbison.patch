@@ -168,21 +168,19 @@ index 0561010..89233e4 100644
  #  define _Restrict_arr_ __restrict_arr
  # elif ((199901L <= __STDC_VERSION__ \
           || 3 < __GNUC__ + (1 <= __GNUC_MINOR__) \
-diff --git a/common/misc/bitset/base.h b/common/misc/bitset/base.h
-index 475c7c7..86a8429 100644
 --- a/common/misc/bitset/base.h
 +++ b/common/misc/bitset/base.h
-@@ -25,7 +25,9 @@
- #include <stdbool.h>
- #include <stddef.h>
- #include <stdlib.h>     /* because Gnulib's <stdlib.h> may '#define free ...' */
+@@ -327,7 +327,9 @@
+ static inline
+ int bitset_ffs_ (bitset_word word)
+ {
 -#ifndef _MSC_VER
 +#if defined(__MINGW32__)
 +  return __builtin_ffsl ((long) word) - 1;
 +#elif !defined(_MSC_VER)
- #include <string.h> /* ffsl */
+   return ffsl ((long) word) - 1;
  #else
- #include <intrin.h>
+   unsigned long bit, val = word;
 diff --git a/common/misc/config.h b/common/misc/config.h
 index 5bc5023..275cad3 100644
 --- a/common/misc/config.h
@@ -256,3 +254,63 @@ index b28ee4c..f5f88dc 100644
  #define htons(n) _byteswap_ushort(n)
  #endif
 
+
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -64,21 +64,23 @@
+ # against the RELEASE static CRT while -D_DEBUG still pulled in the debug C++
+ # library (libcpmtd) -- unresolved _malloc_dbg/_free_dbg/_calloc_dbg at link.
+ # C targets were unaffected because this line only touches the CXX flags.
+-set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /W3 /Od /Zi /EHsc")
+-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /W3 /Od /Oi /Gy /Zi /EHsc")
+-
+-# /GL is MSVC's whole-program optimisation. clang-cl accepts the flag, does
+-# nothing with it, and warns "argument unused during compilation" on every C++
+-# translation unit -- which /WX in the test targets turns into an error.
+-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+-    string(APPEND CMAKE_CXX_FLAGS_RELEASE " /GL")
++if(MSVC)
++    set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /W3 /Od /Zi /EHsc")
++    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /W3 /Od /Oi /Gy /Zi /EHsc")
++
++    # /GL is MSVC's whole-program optimisation. clang-cl accepts the flag, does
++    # nothing with it, and warns "argument unused during compilation" on every C++
++    # translation unit -- which /WX in the test targets turns into an error.
++    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
++        string(APPEND CMAKE_CXX_FLAGS_RELEASE " /GL")
++    endif()
+ endif()
+ 
+ # Define Release by default
+ set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type")
+ 
+ # Only apply to MSVC frontend (not clang frontends)
+-if (MSVC AND NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
++if (MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
+     # Make __extension__ expand to nothing on MSVC (so GCC/Clang keep the keyword)
+     add_compile_definitions("__extension__=")
+ endif()
+
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -51,7 +51,7 @@
+     #   unneeded-internal-declaration flex emits input/yyinput whether the
+     #   unused-function                scanner calls them or not (MSVC's C4505 is
+     #                                 off at /W3, so only clang-cl sees these)
+-    if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
++    if(CMAKE_C_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
+         add_compile_options(
+             -Wno-misleading-indentation
+             -Wno-unused-but-set-variable
+
+--- a/tests/flex/CMakeLists.txt
++++ b/tests/flex/CMakeLists.txt
+@@ -77,7 +77,7 @@
+ if(MSVC)
+     foreach(name mem_nr mem_r)
+         target_compile_options(flextest_${name} PRIVATE /wd4311)
+-        if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
++        if(CMAKE_C_COMPILER_ID MATCHES "^(Clang|IntelLLVM)$")
+             target_compile_options(flextest_${name} PRIVATE -Wno-void-pointer-to-int-cast)
+         endif()
+     endforeach()

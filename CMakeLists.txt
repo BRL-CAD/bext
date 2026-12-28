@@ -271,7 +271,46 @@ endif (NOT isMultiConfig)
 # as Git Bash can reorder PATH while leaving Visual Studio's environment markers
 # intact.  The wrappers put Visual C++'s tools first so a POSIX utility named
 # link cannot shadow the Windows linker.
-if(MSVC)
+if(MSVC AND CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+  # The oneAPI shell already supplies Intel's required platform headers and
+  # libraries. Do not locate cl or reinitialize a different compiler's shell.
+  get_filename_component(BEXT_WINDOWS_MAKE_PATH "${CMAKE_C_COMPILER}" DIRECTORY)
+  string(APPEND BEXT_WINDOWS_MAKE_PATH ";${BEXT_WINDOWS_MAKE_PATH}/compiler")
+  get_filename_component(_bext_nmake_cc "${CMAKE_C_COMPILER}" NAME)
+  set(BEXT_WINDOWS_MAKE_COMPILER_ARGS
+    " CC=\\\"${_bext_nmake_cc} -fuse-ld=lld\\\" link32=lld-link.exe lib32=llvm-lib.exe")
+  set(BEXT_WINDOWS_ENVIRONMENT_COMMAND
+    "set \\\"BEXT_NMAKE_CC=${_bext_nmake_cc}\\\"\\nset \\\"BEXT_NMAKE_LINKER=lld-link.exe\\\"")
+  set(BEXT_WINDOWS_MAKE_EXECUTABLE "${CMAKE_NOBUNDLE_INSTALL_PREFIX}/${BIN_DIR}/bext-make.exe")
+  set(BEXT_WINDOWS_PROBE_INPUTS "${CMAKE_SOURCE_DIR}/CMake/SelectWindowsProbeTools.cmake")
+  set(BEXT_WINDOWS_PROBE_PATCH COMMAND "${CMAKE_COMMAND}"
+    "-DSourceDirectory:PATH=<SOURCE_DIR>" -P "${BEXT_WINDOWS_PROBE_INPUTS}")
+  file(GLOB bext_make_sources CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/bootstrap/make/*.cpp"
+    "${CMAKE_SOURCE_DIR}/bootstrap/make/*.h"
+    "${CMAKE_SOURCE_DIR}/bootstrap/make/CMakeLists.txt"
+    "${CMAKE_SOURCE_DIR}/bootstrap/make/LICENSE")
+  set_property(GLOBAL APPEND PROPERTY BEXT_SOURCE_INPUT_FILES ${bext_make_sources})
+  ExternalProject_Add(BEXT_MAKE_BLD
+    SOURCE_DIR "${CMAKE_SOURCE_DIR}/bootstrap/make"
+    BINARY_DIR "${CMAKE_BINARY_DIR}/bootstrap/make"
+    DOWNLOAD_COMMAND "" UPDATE_COMMAND "" PATCH_COMMAND ""
+    EXCLUDE_FROM_ALL TRUE
+    BUILD_ALWAYS TRUE
+    CMAKE_ARGS
+      -DCMAKE_CXX_COMPILER:FILEPATH=${CMAKE_CXX_COMPILER}
+      -DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}
+      -DCMAKE_BUILD_TYPE=Release
+      -DCMAKE_INSTALL_PREFIX:PATH=${CMAKE_NOBUNDLE_INSTALL_PREFIX}
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+      --config Release --parallel ${BEXT_BUILD_JOBS}
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR> --config Release
+    LOG_CONFIGURE ${EXT_BUILD_QUIET}
+    LOG_BUILD ${EXT_BUILD_QUIET}
+    LOG_INSTALL ${EXT_BUILD_QUIET}
+    LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
+    STEP_TARGETS install)
+elseif(MSVC)
 
   if(CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(BEXT_MSVC_TARGET_ARCH x64)
@@ -307,18 +346,12 @@ if(MSVC)
     endif(NOT EXISTS "${VCVARS_BAT}")
   endif(NOT EXISTS "${VCVARS_BAT}")
 
-  set(BEXT_MSVC_NMAKE_PATH "${BEXT_MSVC_COMPILER_BIN_DIR}")
-  set(BEXT_MSVC_NMAKE_COMPILER_ARG "")
-  if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
-    # Use Intel's compiler in the Tcl-family makefiles while keeping the
-    # Visual C++ SDK, linker, and resource tools on PATH.
-    get_filename_component(_bext_nmake_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
-    get_filename_component(_bext_nmake_cc "${CMAKE_C_COMPILER}" NAME)
-    string(APPEND BEXT_MSVC_NMAKE_PATH ";${_bext_nmake_cc_dir}")
-    set(BEXT_MSVC_NMAKE_COMPILER_ARG " CC=${_bext_nmake_cc}")
-  endif()
+  set(BEXT_WINDOWS_MAKE_PATH "${BEXT_MSVC_COMPILER_BIN_DIR}")
+  set(BEXT_WINDOWS_MAKE_COMPILER_ARGS "")
+  set(BEXT_WINDOWS_MAKE_EXECUTABLE nmake)
+  set(BEXT_WINDOWS_ENVIRONMENT_COMMAND "call \\\"${VCVARS_BAT}\\\"")
 
-endif(MSVC)
+endif()
 
 # If configurations change after a build has been performed, we don't
 # automatically scrub a pre-existing output directory to remove the files from

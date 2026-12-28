@@ -1,0 +1,35 @@
+diff --git a/PC/config.c b/PC/config.c
+index 51b46c64..6e66fd82 100644
+--- a/PC/config.c
++++ b/PC/config.c
+@@ -5,6 +5,8 @@
+ 
+ #include "Python.h"
+ 
++extern PyObject* PyInit_unicodedata(void);
++
+ extern PyObject* PyInit__abc(void);
+ extern PyObject* PyInit_array(void);
+ extern PyObject* PyInit_binascii(void);
+@@ -93,6 +95,7 @@ extern PyObject* PyMarshal_Init(void);
+ extern PyObject* PyInit__imp(void);
+ 
+ struct _inittab _PyImport_Inittab[] = {
++    {"unicodedata", PyInit_unicodedata},
+     {"_abc", PyInit__abc},
+     {"array", PyInit_array},
+     {"_ast", PyInit__ast},
+diff --git a/Python/sysmodule.c b/Python/sysmodule.c
+index 59f51714..88b319b3 100644
+--- a/Python/sysmodule.c
++++ b/Python/sysmodule.c
+@@ -4083,6 +4083,9 @@ _PySys_InitCore(PyThreadState *tstate, PyObject *sysdict)
+ #ifdef MS_COREDLL
+     SET_SYS("dllhandle", PyLong_FromVoidPtr(PyWin_DLLhModule));
+     SET_SYS_FROM_STRING("winver", PyWin_DLLVersionString);
++#elif defined(MS_WINDOWS)
++    SET_SYS_FROM_STRING("winver",
++                        Py_STRINGIFY(PY_MAJOR_VERSION) "." Py_STRINGIFY(PY_MINOR_VERSION));
+ #endif
+ #ifdef ABIFLAGS
+     SET_SYS_FROM_STRING("abiflags", ABIFLAGS);

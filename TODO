@@ -18,8 +18,3 @@ valid if one of their dependencies changes.  We need to:
     and linking to the correct versions.  We can't depend on third
     party build systems to reset everything correctly, so we need to
     start clean.
-
-Investigate a source-only CPython bootstrap using MinGW without requiring
-MSVC or a system Python.  Determine the smallest maintainable patch set,
-using upstream CPython and the MSYS2 packaging work as references, and add
-pure-MinGW isolation and build validation.

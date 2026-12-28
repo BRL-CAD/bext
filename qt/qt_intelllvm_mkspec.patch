@@ -1,0 +1,28 @@
+diff --git a/mkspecs/win32-icx/qmake.conf b/mkspecs/win32-icx/qmake.conf
+new file mode 100644
+--- /dev/null
++++ b/mkspecs/win32-icx/qmake.conf
+@@ -0,0 +1,17 @@
++include(../win32-clang-msvc/qmake.conf)
++# Intel reports its own Microsoft ABI compatibility version; do not probe cl.exe.
++QMAKE_COMPILER -= clang_cl
++QMAKE_COMPILER += intel_llvm
++QMAKE_CC = icx-cl
++QMAKE_CXX = $$QMAKE_CC
++
++# oneAPI does not expose its internal LLVM tools on PATH.
++defineReplace(bextIntelTool) {
++    tool = $$system("$$QMAKE_CXX -nologo -print-prog-name=$$1", lines, status)
++    !equals(status, 0): error("Cannot locate Intel tool $$1")
++    !exists($$tool): error("Intel tool $$1 was not found: $$tool")
++    return($$shell_quote($$shell_path($$tool)))
++}
++QMAKE_LINK = $$bextIntelTool(lld-link.exe)
++QMAKE_LIB = $$bextIntelTool(llvm-lib.exe) /NOLOGO
++
+diff --git a/mkspecs/win32-icx/qplatformdefs.h b/mkspecs/win32-icx/qplatformdefs.h
+new file mode 100644
+--- /dev/null
++++ b/mkspecs/win32-icx/qplatformdefs.h
+@@ -0,0 +1 @@
++#include "../win32-clang-msvc/qplatformdefs.h"

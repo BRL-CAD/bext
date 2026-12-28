@@ -3,11 +3,15 @@ bext_enable(OSPRAY)
 
 if (ENABLE_OSPRAY)
 
-  set(OSPRAY_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/ospray.patch")
+  set(OSPRAY_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/ospray.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ospray_ispc_dependency.patch")
   if (MINGW)
     list(APPEND OSPRAY_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/ospray_mingw_resource.patch"
       "${CMAKE_CURRENT_SOURCE_DIR}/ospray_mingw_link.patch")
+  elseif (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    list(APPEND OSPRAY_PATCH_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/ospray_intelllvm_driver.patch")
   endif ()
   git_submodule_init(ospray CMakeLists.txt
     PATCH_FILES ${OSPRAY_PATCH_FILES}

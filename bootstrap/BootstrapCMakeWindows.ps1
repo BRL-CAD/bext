@@ -2,15 +2,21 @@
 param(
     [Parameter(Mandatory = $true)] [string] $SourceDirectory,
     [Parameter(Mandatory = $true)] [string] $BuildDirectory,
-    [Parameter(Mandatory = $true)] [string] $InstallDirectory
+    [Parameter(Mandatory = $true)] [string] $InstallDirectory,
+    [ValidateSet("MSVC", "IntelLLVM")] [string] $Toolchain = "MSVC",
+    [string] $CompilerExecutable
 )
 
 $ErrorActionPreference = 'Stop'
-function Get-NativePath([string] $Path) { [IO.Path]::GetFullPath($Path).Replace('\', '/') }
-function Invoke-Checked([string] $FilePath, [string[]] $Arguments) {
-    & $FilePath @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "$FilePath failed with exit code $LASTEXITCODE" }
+. (Join-Path $PSScriptRoot 'InvokeChecked.ps1')
+$bootstrapJobs = [Environment]::ProcessorCount
+if ($env:BEXT_BOOTSTRAP_JOBS) {
+    if (-not [int]::TryParse($env:BEXT_BOOTSTRAP_JOBS, [ref] $bootstrapJobs) -or $bootstrapJobs -lt 1) {
+        throw 'BEXT_BOOTSTRAP_JOBS must be a positive integer'
+    }
 }
+function Get-NativePath([string] $Path) { [IO.Path]::GetFullPath($Path).Replace('\', '/') }
+function Get-QuotedNativePath([string] $Path) { '"' + (Get-NativePath $Path) + '"' }
 function Import-MSVCEnvironment {
     if ((Get-Command cl.exe -ErrorAction SilentlyContinue) -and (Get-Command nmake.exe -ErrorAction SilentlyContinue)) { return }
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
@@ -101,22 +107,34 @@ function Compile-Sources([string] $Name, [string[]] $Sources, [string[]] $Additi
     New-Item -ItemType Directory -Force -Path $objectDirectory | Out-Null
     $response = [Collections.Generic.List[string]]::new()
     foreach ($argument in $script:commonCompileArguments + $AdditionalArguments) { $response.Add($argument) }
-    $response.Add('/Fo' + (Get-NativePath $objectDirectory) + '/')
+    $response.Add('/Fo' + (Get-QuotedNativePath ($objectDirectory + '/')))
     foreach ($source in $Sources) { $response.Add('"' + (Get-NativePath $source) + '"') }
     $responsePath = Join-Path $script:bootstrapRoot "compile-$Name.rsp"
     Write-Utf8File $responsePath $response.ToArray()
-    Invoke-Checked 'cl.exe' @('@' + $responsePath)
+    Invoke-Checked $script:compilerExecutable @('@' + $responsePath)
     foreach ($source in $Sources) { $script:objectFiles.Add((Join-Path $objectDirectory ([IO.Path]::GetFileNameWithoutExtension($source) + '.obj'))) }
 }
 
 $sourceRoot = [IO.Path]::GetFullPath($SourceDirectory)
 $buildRoot = [IO.Path]::GetFullPath($BuildDirectory)
 $installRoot = [IO.Path]::GetFullPath($InstallDirectory)
-$bootstrapRoot = Join-Path $buildRoot 'BootstrapMSVC'
+$bootstrapRoot = Join-Path $buildRoot ('Bootstrap' + $Toolchain)
 $cmsysRoot = Join-Path $bootstrapRoot 'cmsys'
 if (-not (Test-Path -LiteralPath (Join-Path $sourceRoot 'Source/CMakeVersion.cmake'))) { throw "CMake source tree not found at $sourceRoot" }
 $script:bootstrapLines = Get-Content -LiteralPath (Join-Path $sourceRoot 'bootstrap')
-Import-MSVCEnvironment
+if ($Toolchain -eq 'MSVC') {
+    Import-MSVCEnvironment
+    if (-not $CompilerExecutable) { $CompilerExecutable = 'cl.exe' }
+} elseif (-not $CompilerExecutable) {
+    $CompilerExecutable = 'icx-cl.exe'
+}
+if ($Toolchain -eq 'IntelLLVM' -and (-not $env:INCLUDE -or -not $env:LIB)) {
+    throw 'Initialize the Intel compiler environment with the Microsoft C/C++ headers, libraries, and Windows SDK before bootstrapping'
+}
+$compilerExecutable = (Get-Command $CompilerExecutable -ErrorAction Stop).Source
+$compilerDirectory = Split-Path -Parent $compilerExecutable
+$generator = if ($Toolchain -eq 'IntelLLVM') { 'Ninja' } else { 'NMake Makefiles' }
+$generatorDefine = if ($Toolchain -eq 'IntelLLVM') { 'CMAKE_BOOTSTRAP_NINJA' } else { 'CMAKE_BOOTSTRAP_MAKEFILES' }
 New-Item -ItemType Directory -Force -Path $bootstrapRoot, $cmsysRoot, $installRoot | Out-Null
 $versionFile = Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Source/CMakeVersion.cmake')
 $versionParts = @{}
@@ -131,7 +149,7 @@ $installNative = Get-NativePath $installRoot
 Write-Utf8File (Join-Path $bootstrapRoot 'cmConfigure.h') @(
     '#pragma once'; "#define CMAKE_BOOTSTRAP_SOURCE_DIR `"$sourceNative`""; "#define CMAKE_BOOTSTRAP_BINARY_DIR `"$buildNative`""
     '#define CMake_DEFAULT_RECURSION_LIMIT 400'; '#define CMAKE_BIN_DIR "/bootstrap-not-installed"'
-    '#define CMAKE_DATA_DIR "/bootstrap-not-installed"'; '#define CM_FALLTHROUGH'; '#define CMAKE_BOOTSTRAP_MAKEFILES'
+    '#define CMAKE_DATA_DIR "/bootstrap-not-installed"'; '#define CM_FALLTHROUGH'; ('#define ' + $generatorDefine)
     '#ifndef NOMINMAX'; '#  define NOMINMAX'; '#endif'; '#ifndef KWSYS_ENCODING_DEFAULT_CODEPAGE'
     '#  define KWSYS_ENCODING_DEFAULT_CODEPAGE CP_UTF8'; '#endif'
 )
@@ -148,43 +166,66 @@ foreach ($header in Get-BootstrapList 'KWSYS_FILES') {
     [IO.File]::WriteAllText((Join-Path $cmsysRoot $header), $content, [Text.UTF8Encoding]::new($false))
 }
 
-$cmakeSource = (Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Source/cmake.cxx')).Replace("`r`n", "`n")
-$cmakeSource = Replace-Required $cmakeSource `
-    "#if defined(__MINGW32__) && defined(CMAKE_BOOTSTRAP)`n#  define CMAKE_BOOT_MINGW`n#endif" `
-    "#if defined(__MINGW32__) && defined(CMAKE_BOOTSTRAP)`n#  define CMAKE_BOOT_MINGW`n#endif`n`n#if defined(CMAKE_BOOTSTRAP_NMAKE)`n#  define CMAKE_BOOT_MINGW`n#  include `"cmGlobalNMakeMakefileGenerator.h`"`n#endif" `
-    1 'the bootstrap generator includes'
-$cmakeSource = Replace-Required $cmakeSource `
-    "void cmake::AddDefaultGenerators()`n{" `
-    "void cmake::AddDefaultGenerators()`n{`n#if defined(CMAKE_BOOTSTRAP_NMAKE)`n  this->Generators.push_back(cmGlobalNMakeMakefileGenerator::NewFactory());`n#endif" `
-    1 'the default generator registration'
-$bootstrapCMakeSource = Join-Path $bootstrapRoot 'cmake.cxx'
-[IO.File]::WriteAllText($bootstrapCMakeSource, $cmakeSource, [Text.UTF8Encoding]::new($false))
+if ($Toolchain -eq 'IntelLLVM') {
+    $bootstrapCMakeSource = Join-Path $sourceRoot 'Source/cmake.cxx'
+    $ninjaRoot = Join-Path $bootstrapRoot 'ninja'
+    $ninjaSource = Join-Path $PSScriptRoot '../ninja/ninja'
+    & (Join-Path $PSScriptRoot 'BootstrapNinjaIntelLLVM.ps1') -SourceDirectory $ninjaSource `
+        -BuildDirectory $ninjaRoot -CompilerExecutable $compilerExecutable
+    $ninjaExecutable = Join-Path $ninjaRoot 'ninja.exe'
+} else {
+    $cmakeSource = (Get-Content -Raw -LiteralPath (Join-Path $sourceRoot 'Source/cmake.cxx')).Replace("`r`n", "`n")
+    $cmakeSource = Replace-Required $cmakeSource `
+        "#if defined(__MINGW32__) && defined(CMAKE_BOOTSTRAP)`n#  define CMAKE_BOOT_MINGW`n#endif" `
+        "#if defined(__MINGW32__) && defined(CMAKE_BOOTSTRAP)`n#  define CMAKE_BOOT_MINGW`n#endif`n`n#if defined(CMAKE_BOOTSTRAP_NMAKE)`n#  define CMAKE_BOOT_MINGW`n#  include `"cmGlobalNMakeMakefileGenerator.h`"`n#endif" `
+        1 'the bootstrap generator includes'
+    $cmakeSource = Replace-Required $cmakeSource `
+        "void cmake::AddDefaultGenerators()`n{" `
+        "void cmake::AddDefaultGenerators()`n{`n#if defined(CMAKE_BOOTSTRAP_NMAKE)`n  this->Generators.push_back(cmGlobalNMakeMakefileGenerator::NewFactory());`n#endif" `
+        1 'the default generator registration'
+    $bootstrapCMakeSource = Join-Path $bootstrapRoot 'cmake.cxx'
+    [IO.File]::WriteAllText($bootstrapCMakeSource, $cmakeSource, [Text.UTF8Encoding]::new($false))
+}
 $coreSources = [Collections.Generic.List[string]]::new()
 foreach ($name in Get-BootstrapList 'CMAKE_CXX_SOURCES') { $coreSources.Add((Join-Path $sourceRoot "Source/$name.cxx")) }
 $coreSources[$coreSources.IndexOf((Join-Path $sourceRoot 'Source/cmake.cxx'))] = $bootstrapCMakeSource
 $nativeGeneratorSources = @(
     Get-BootstrapListContaining 'CMAKE_CXX_SOURCES' 'cmGlobalUnixMakefileGenerator3'
     Get-BootstrapListContaining 'CMAKE_CXX_SOURCES' 'cmGlobalMinGWMakefileGenerator'
-    'cmGlobalNMakeMakefileGenerator'
 )
+if ($Toolchain -eq 'IntelLLVM') {
+    $nativeGeneratorSources += @(Get-BootstrapListContaining 'CMAKE_CXX_SOURCES' 'cmGlobalNinjaGenerator')
+} else {
+    $nativeGeneratorSources += 'cmGlobalNMakeMakefileGenerator'
+}
 $duplicateGeneratorSources = @($nativeGeneratorSources | Group-Object | Where-Object Count -gt 1)
 if ($duplicateGeneratorSources.Count -ne 0) {
     throw "Upstream bootstrap generator lists overlap: $($duplicateGeneratorSources.Name -join ', ')"
 }
 foreach ($name in $nativeGeneratorSources) { $coreSources.Add((Join-Path $sourceRoot "Source/$name.cxx")) }
 foreach ($name in Get-BootstrapList 'CMAKE_STD_CXX_SOURCES') { $coreSources.Add((Join-Path $sourceRoot "Utilities/std/cm/bits/$name.cxx")) }
+if ($Toolchain -eq 'IntelLLVM') {
+    foreach ($name in Get-BootstrapListContaining 'LexerParser_CXX_SOURCES' 'cmFortranLexer') { $coreSources.Add((Join-Path $sourceRoot "Source/LexerParser/$name.cxx")) }
+}
 foreach ($name in Get-BootstrapList 'LexerParser_CXX_SOURCES') { $coreSources.Add((Join-Path $sourceRoot "Source/LexerParser/$name.cxx")) }
 
+# This temporary executable only configures the full Release build. Optimizing
+# hundreds of first-stage translation units adds cost without benefiting it.
 $commonCompileArguments = @(
-    '/nologo', '/c', '/MP', '/O2', '/EHsc', '/std:c++17', '/DNDEBUG', '/DCMAKE_BOOTSTRAP'
-    '/DCMAKE_BOOTSTRAP_NMAKE', '/DHAVE_ENVIRON_NOT_REQUIRE_PROTOTYPE'
+    '/nologo', '/c', '/Od', '/EHsc', '/std:c++17', '/fp:precise', '/DNDEBUG', '/DCMAKE_BOOTSTRAP'
+    '/DHAVE_ENVIRON_NOT_REQUIRE_PROTOTYPE'
     '/DWIN32_LEAN_AND_MEAN', '/D_CRT_SECURE_NO_WARNINGS'
-    '/I' + (Get-NativePath $bootstrapRoot), '/I' + (Get-NativePath (Join-Path $sourceRoot 'Source'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Source/LexerParser'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Source/kwsys'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities/std'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities'))
+    '/I' + (Get-QuotedNativePath $bootstrapRoot), '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Source'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Source/LexerParser'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Source/kwsys'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities/std'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities'))
 )
+if ($Toolchain -eq 'IntelLLVM') {
+    $commonCompileArguments += '/DCMAKE_BOOT_MINGW'
+} else {
+    $commonCompileArguments += @('/DCMAKE_BOOTSTRAP_NMAKE', "/MP$bootstrapJobs")
+}
 $objectFiles = [Collections.Generic.List[string]]::new()
 Compile-Sources 'core' $coreSources.ToArray() @('/TP')
 $coreCSources = foreach ($name in Get-BootstrapList 'CMAKE_C_SOURCES') { Join-Path $sourceRoot "Source/$name.c" }
@@ -219,23 +260,28 @@ $libuvSources = Get-BootstrapListContaining 'LIBUV_C_SOURCES' 'src/win/core.c' |
     ForEach-Object { Join-Path $sourceRoot "Utilities/cmlibuv/$_" }
 Compile-Sources 'libuv' $libuvSources @(
     '/TC', '/DWIN32_LEAN_AND_MEAN', '/D_WIN32_WINNT=0x0600'
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/include'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/src'))
-    '/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/src/win'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/include'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/src'))
+    '/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities/cmlibuv/src/win'))
 )
 $rhashSources = foreach ($name in Get-BootstrapList 'LIBRHASH_C_SOURCES') { Join-Path $sourceRoot "Utilities/cmlibrhash/$name" }
 Compile-Sources 'rhash' $rhashSources @('/TC', '/DNO_IMPORT_EXPORT')
 $jsonSources = foreach ($name in Get-BootstrapList 'JSONCPP_CXX_SOURCES') { Join-Path $sourceRoot "Utilities/cmjsoncpp/$name" }
-Compile-Sources 'json' $jsonSources @('/TP', ('/I' + (Get-NativePath (Join-Path $sourceRoot 'Utilities/cmjsoncpp/include'))))
+Compile-Sources 'json' $jsonSources @('/TP', ('/I' + (Get-QuotedNativePath (Join-Path $sourceRoot 'Utilities/cmjsoncpp/include'))))
 
 $linkResponse = [Collections.Generic.List[string]]::new()
 $linkResponse.Add('/nologo')
-$linkResponse.Add('/out:' + (Get-NativePath (Join-Path $bootstrapRoot 'cmake.exe')))
+$linkResponse.Add('/out:' + (Get-QuotedNativePath (Join-Path $bootstrapRoot 'cmake.exe')))
 foreach ($objectFile in $objectFiles) { $linkResponse.Add('"' + (Get-NativePath $objectFile) + '"') }
 foreach ($library in 'ws2_32.lib', 'psapi.lib', 'iphlpapi.lib', 'shell32.lib', 'user32.lib', 'userenv.lib', 'ole32.lib', 'oleaut32.lib', 'uuid.lib', 'advapi32.lib', 'dbghelp.lib') { $linkResponse.Add($library) }
 $linkResponsePath = Join-Path $bootstrapRoot 'link.rsp'
 Write-Utf8File $linkResponsePath $linkResponse.ToArray()
-Invoke-Checked 'link.exe' @('@' + $linkResponsePath)
+$linkerRelativePath = if ($Toolchain -eq 'IntelLLVM') { 'compiler/lld-link.exe' } else { 'link.exe' }
+# A POSIX link.exe can precede Visual Studio on PATH in a mixed-toolchain shell.
+Invoke-Checked (Join-Path $compilerDirectory $linkerRelativePath) @('@' + $linkResponsePath)
+if ($Toolchain -eq 'IntelLLVM') {
+    Copy-Item -LiteralPath (Join-Path $compilerDirectory 'libmmd.dll') -Destination (Join-Path $bootstrapRoot 'libmmd.dll') -Force
+}
 
 Write-Utf8File (Join-Path $bootstrapRoot 'InitialCacheFlags.cmake') @(
     'set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)'
@@ -243,16 +289,33 @@ Write-Utf8File (Join-Path $bootstrapRoot 'InitialCacheFlags.cmake') @(
     'set(BUILD_CursesDialog OFF CACHE BOOL "Do not build ccmake" FORCE)'
     'set(BUILD_QtDialog OFF CACHE BOOL "Do not build cmake-gui" FORCE)'
     'set(BUILD_TESTING OFF CACHE BOOL "Do not build tests" FORCE)'
+    # CMake probes these test-only languages even when BUILD_TESTING is off.
+    'set(CMAKE_Fortran_COMPILER "NOTFOUND" CACHE FILEPATH "Skip test-only compiler discovery" FORCE)'
+    'set(CMAKE_Swift_COMPILER "NOTFOUND" CACHE FILEPATH "Skip test-only compiler discovery" FORCE)'
     'set(CMake_BUILD_LTO OFF CACHE BOOL "Do not use LTO" FORCE)'
 )
 $bootstrapCMake = Join-Path $bootstrapRoot 'cmake.exe'
+$configureArguments = @("-DCMAKE_C_COMPILER:FILEPATH=$compilerExecutable", "-DCMAKE_CXX_COMPILER:FILEPATH=$compilerExecutable")
+if ($Toolchain -eq 'IntelLLVM') {
+    # cmcldeps is produced by this build; it cannot scan its own first resource.
+    $configureArguments += @(
+        "-DCMAKE_MAKE_PROGRAM:FILEPATH=$ninjaExecutable", '-DCMAKE_NINJA_CMCLDEPS_RC=0'
+        '-DCMAKE_C_FLAGS_INIT=/fp:precise', '-DCMAKE_CXX_FLAGS_INIT=/fp:precise'
+        "-DCMAKE_PROJECT_INCLUDE_BEFORE:FILEPATH=$(Get-NativePath (Join-Path $PSScriptRoot '../CMake/WindowsIntelLLVM.cmake'))"
+    )
+}
 Invoke-Checked $bootstrapCMake @(
     '-S', $sourceRoot, '-B', $buildRoot, '-C', (Join-Path $bootstrapRoot 'InitialCacheFlags.cmake')
-    '-G', 'NMake Makefiles', '-DCMAKE_BOOTSTRAP=1', '-DCMAKE_USE_SYSTEM_LIBRARIES=0'
+    '-G', $generator, '-DCMAKE_BOOTSTRAP=1', '-DCMAKE_USE_SYSTEM_LIBRARIES=0'
+    $configureArguments
 )
 Push-Location $buildRoot
 try {
-    Invoke-Checked 'nmake.exe' @('/NOLOGO', 'cmake', 'ctest', 'cpack', 'cmcldeps')
+    if ($Toolchain -eq 'IntelLLVM') {
+        Invoke-Checked $ninjaExecutable @('-j', "$bootstrapJobs", 'cmake', 'ctest', 'cpack', 'cmcldeps')
+    } else {
+        Invoke-Checked 'nmake.exe' @('/NOLOGO', 'cmake', 'ctest', 'cpack', 'cmcldeps')
+    }
 } finally {
     Pop-Location
 }
@@ -271,4 +334,8 @@ Copy-Item -LiteralPath $cmcldepsExecutable -Destination (Join-Path $installRoot 
 New-Item -ItemType Directory -Force -Path (Join-Path $runtimeData 'Modules'), (Join-Path $runtimeData 'Templates') | Out-Null
 Copy-Item -Path (Join-Path $sourceRoot 'Modules/*') -Destination (Join-Path $runtimeData 'Modules') -Recurse -Force
 Copy-Item -Path (Join-Path $sourceRoot 'Templates/*') -Destination (Join-Path $runtimeData 'Templates') -Recurse -Force
+if ($Toolchain -eq 'IntelLLVM') {
+    Copy-Item -LiteralPath $ninjaExecutable -Destination (Join-Path $installRoot 'bin/ninja.exe') -Force
+    Copy-Item -LiteralPath (Join-Path $bootstrapRoot 'libmmd.dll') -Destination (Join-Path $installRoot 'bin/libmmd.dll') -Force
+}
 Invoke-Checked (Join-Path $installRoot 'bin/cmake.exe') @('--version')

@@ -18,6 +18,11 @@ if (ENABLE_OPENVDB)
   set(OPENVDB_PATCH_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_zstd_config.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_msvc_runtime.patch")
+  if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    # Delayed template parsing loses the enclosing function's type alias.
+    list(APPEND OPENVDB_PATCH_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/openvdb_intelllvm_local_type.patch")
+  endif ()
   set(OPENVDB_CMAKE_MODULES
     "${PROJECT_SOURCE_DIR}/CMake/FindZLIB.cmake")
   git_submodule_init(openvdb CMakeLists.txt

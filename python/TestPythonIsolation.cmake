@@ -37,3 +37,13 @@ assert binascii.crc32(payload) == zlib.crc32(payload)
 if(NOT probe_result STREQUAL "0")
   message(FATAL_ERROR "Private Python probe failed (${probe_result}): ${probe_error}")
 endif()
+
+execute_process(
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/TestPythonBootstrap.py"
+  RESULT_VARIABLE bootstrap_result
+  OUTPUT_VARIABLE bootstrap_output
+  ERROR_VARIABLE bootstrap_error)
+if(NOT bootstrap_result STREQUAL "0")
+  message(FATAL_ERROR "Python bootstrap checks failed (${bootstrap_result}): ${bootstrap_error}")
+endif()
+message(STATUS "${bootstrap_output}")

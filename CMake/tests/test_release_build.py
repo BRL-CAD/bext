@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import tempfile
 import unittest
-from unittest import mock
 
 
 MODULE = Path(__file__).resolve().parents[1]
@@ -297,6 +296,24 @@ file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/tests/testfiles/readonly.txt"
             output.write('\n/* Changed dependency. */\n')
         self.assertIn('Build inputs changed', self.compile(success=False))
 
+    def test_registered_wrapper_inputs_are_checked_after_discard(self):
+        self.fixture()
+        source_input = self.source / 'private-tools' / 'compiler.props'
+        source_input.parent.mkdir()
+        source_input.write_text('original compiler settings\n')
+        cmakelists = self.source / 'CMakeLists.txt'
+        finalize = 'bext_configure_release_build()'
+        registration = ('set_property(GLOBAL APPEND PROPERTY BEXT_SOURCE_INPUT_FILES "'
+                        + source_input.as_posix() + '")\n')
+        content = cmakelists.read_text()
+        self.assertIn(finalize, content)
+        cmakelists.write_text(content.replace(finalize, registration + finalize, 1))
+        self.configure(extra=('-DCMAKE_JOB_POOLS=fixture_compile=1',
+                              '-DCMAKE_JOB_POOL_COMPILE=fixture_compile'))
+        self.compile()
+        source_input.write_text('changed compiler settings\n')
+        self.assertIn('Build inputs changed', self.compile(success=False))
+
     def test_archived_sources_in_an_ignored_git_directory_are_tracked(self):
         self.fixture()
         self.run_command('git', 'init', '-q', self.source)
@@ -368,6 +385,8 @@ file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/tests/testfiles/readonly.txt"
 
     @unittest.skipUnless(os.name == 'nt', 'Visual Studio requires Windows')
     def test_excluded_wrappers_visual_studio(self):
+        from unittest import mock
+
         capabilities = json.loads(self.run_command('cmake', '-E', 'capabilities'))
         generators = [item['name'] for item in capabilities['generators']
                       if item['name'].startswith('Visual Studio')]
@@ -388,6 +407,8 @@ file(CHMOD "${CMAKE_CURRENT_BINARY_DIR}/tests/testfiles/readonly.txt"
 
     @unittest.skipUnless(shutil.which('gmake') or shutil.which('make'), 'make is required')
     def test_cmake_steps_do_not_inherit_parent_make_flags(self):
+        from unittest import mock
+
         self.fixture()
         project = self.source / 'CMakeLists.txt'
         project.write_text(project.read_text().replace(

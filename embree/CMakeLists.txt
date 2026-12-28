@@ -3,10 +3,14 @@ bext_enable(EMBREE)
 
 if (ENABLE_EMBREE)
 
-  set(EMBREE_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/embree.patch")
+  set(EMBREE_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/embree.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/embree_ispc_dependency.patch")
   if (MINGW)
     list(APPEND EMBREE_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/embree_mingw_linker.patch")
+  elseif (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+    list(APPEND EMBREE_PATCH_FILES
+      "${CMAKE_CURRENT_SOURCE_DIR}/embree_intelllvm_driver.patch")
   endif ()
   git_submodule_init(embree CMakeLists.txt
     PATCH_FILES ${EMBREE_PATCH_FILES}

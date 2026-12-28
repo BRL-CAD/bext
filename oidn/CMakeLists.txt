@@ -3,7 +3,8 @@ bext_enable(OIDN)
 
 if (ENABLE_OIDN)
 
-  set(OIDN_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/oidn.patch")
+  set(OIDN_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/oidn.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/oidn_ispc_dependency.patch")
   if (MINGW)
     list(APPEND OIDN_PATCH_FILES
       "${CMAKE_CURRENT_SOURCE_DIR}/oidn_mingw_module_name.patch")

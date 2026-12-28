@@ -8,6 +8,9 @@ list(PREPEND QT_EXTRA_PATCHES
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_freebsd.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_framework_headers.patch"
   "${CMAKE_CURRENT_SOURCE_DIR}/qt_CVE-2026-105924.patch")
+if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
+  list(APPEND QT_EXTRA_PATCHES "${CMAKE_CURRENT_SOURCE_DIR}/qt_intelllvm_mkspec.patch")
+endif()
 list(REMOVE_DUPLICATES QT_EXTRA_PATCHES)
 set(QT_XMIN_ROOT "" CACHE PATH "Installed Xmin SDK used by bundled Qt6")
 
@@ -244,6 +247,9 @@ if (ENABLE_QT)
     )
 
   TargetInstallDeps(Qt6 Qt6_DEPENDS)
+  if(TARGET BEXT_MAKE_BLD)
+    ExternalProject_Add_StepDependencies(Qt6_BLD configure BEXT_MAKE_BLD-install)
+  endif()
 
   set(QT_INSTALL_RPATH_DIRS "${CMAKE_BUNDLE_INSTALL_PREFIX}/${LIB_DIR}")
   if (QT_XMIN_ENABLED)

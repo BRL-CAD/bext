@@ -1,0 +1,8 @@
+diff --git a/cmake/oidn_ispc.cmake b/cmake/oidn_ispc.cmake
+--- a/cmake/oidn_ispc.cmake
++++ b/cmake/oidn_ispc.cmake
+@@ -193,3 +193,3 @@
+-      DEPENDS ${input} ${deps}
++      DEPENDS "${ISPC_EXECUTABLE}" ${input} ${deps}
+       COMMENT "Building ISPC object ${output_rel}"
+     )

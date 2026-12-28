@@ -1,0 +1,38 @@
+--- a/thread_composability_manager/cmake/compilers/GNU.cmake
++++ b/thread_composability_manager/cmake/compilers/GNU.cmake
+@@ -34,5 +34,8 @@
+     )
+ endif()
+ 
+-set(TCM_LIB_LINK_FLAGS ${TCM_LIB_LINK_FLAGS} $<$<NOT:$<CONFIG:Debug>>:-flto>  -Wl,-z,relro,-z,now,-z,noexecstack)
++set(TCM_LIB_LINK_FLAGS ${TCM_LIB_LINK_FLAGS} $<$<NOT:$<CONFIG:Debug>>:-flto>)
++if (NOT APPLE AND NOT MINGW)
++    set(TCM_LIB_LINK_FLAGS ${TCM_LIB_LINK_FLAGS} -Wl,-z,relro,-z,now,-z,noexecstack)
++endif()
+ set(TCM_COMPILE_DEFINITIONS "")
+--- a/thread_composability_manager/test/test_premature_exit.cpp
++++ b/thread_composability_manager/test/test_premature_exit.cpp
+@@ -50,9 +50,13 @@
+     tcm_connect = (tcm_connect_t)dlsym(tcm_handler, "tcmConnect");
+     tcm_request_permit = (tcm_request_permit_t)dlsym(tcm_handler, "tcmRequestPermit");
+ #elif _WIN32
+-    #if __INTEL_LLVM_COMPILER >= 20250000
++    #if __INTEL_LLVM_COMPILER >= 20250000 || (defined(__GNUC__) && !defined(__clang__))
+     #pragma GCC diagnostic push
++    #if __INTEL_LLVM_COMPILER >= 20250000
+     #pragma GCC diagnostic ignored "-Wcast-function-type-mismatch"
++    #else
++    #pragma GCC diagnostic ignored "-Wcast-function-type"
++    #endif
+     #endif
+ 
+     tcm_connect = (tcm_connect_t)GetProcAddress(tcm_handler, "tcmConnect");
+@@ -60,7 +64,7 @@
+ 
+-    #if __INTEL_LLVM_COMPILER >= 20250000
++    #if __INTEL_LLVM_COMPILER >= 20250000 || (defined(__GNUC__) && !defined(__clang__))
+     #pragma GCC diagnostic pop
+     #endif
+ #endif
+ }
+ 

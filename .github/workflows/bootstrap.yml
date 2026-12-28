@@ -13,10 +13,13 @@ jobs:
         include:
           - runner: ubuntu-24.04
             launcher: ./bext-cmake.sh
+            test_target: test
           - runner: macos-26
             launcher: ./bext-cmake.sh
+            test_target: test
           - runner: windows-2025
             launcher: ./bext-cmake.cmd
+            test_target: RUN_TESTS
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -27,12 +30,21 @@ jobs:
       - name: Reuse CMake offline and build the private tools
         env:
           BEXT_BOOTSTRAP_OFFLINE: 'ON'
-        run: ${{ matrix.launcher }} --build build --config Release --target NINJA_BLD-install PNG_BLD-install TCL_BLD-install
+        run: ${{ matrix.launcher }} --build build --config Release --target PYTHON_BLD-install NINJA_BLD-install PNG_BLD-install TCL_BLD-install
       - name: Check the installed libraries
+        env:
+          CTEST_OUTPUT_ON_FAILURE: '1'
         run: |
-          cmake -S zlib-ng/tests -B consumer -DZLIB_ROOT="${{ github.workspace }}/build/install"
-          cmake --build consumer --config Release
-          ctest --test-dir consumer -C Release --output-on-failure
+          ${{ matrix.launcher }} -S zlib-ng/tests -B consumer -DZLIB_ROOT="${{ github.workspace }}/build/install"
+          ${{ matrix.launcher }} --build consumer --config Release
+          ${{ matrix.launcher }} --build consumer --config Release --target ${{ matrix.test_target }}
+      - name: Check the standalone Windows make tool
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./bext-cmake.ps1 -S bootstrap/make -B make-tests -G Ninja "-DCMAKE_MAKE_PROGRAM:FILEPATH=${{ github.workspace }}/build/noinstall/bin/ninja.exe"
+          ./bext-cmake.ps1 --build make-tests --config Release
+          build/noinstall/python/python.exe bootstrap/make/tests/test_make.py make-tests/bext-make.exe
 
   mingw:
     runs-on: windows-2025
@@ -45,11 +57,23 @@ jobs:
         with:
           msystem: UCRT64
           install: >-
-            git make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-python
+            git make mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-nasm
-      - name: Build Ninja with system Python
+      - name: Bootstrap Python and Ninja from source
+        env:
+          CMAKE_GENERATOR: Ninja
         run: |
-          cmake --preset everything -G Ninja -B build -DGIT_SHALLOW_CLONE=ON
-          cmake --build build --target NINJA_BLD-install
+          ./bext-cmake.sh --preset everything -G Ninja -B build -DGIT_SHALLOW_CLONE=ON
+          ./bext-cmake.sh --build build --target PYTHON_BLD-install NINJA_BLD-install
+          ./bext-cmake.sh -DPython3_EXECUTABLE="$PWD/build/noinstall/python/python.exe" -P python/TestPythonIsolation.cmake
+          version=$(awk '$1 == "version" { print $2 }' bootstrap/CMakeSource.txt)
+          platform=$(printf '%s' "$(uname -s)-$(uname -m)" | tr '[:upper:]/' '[:lower:]-')
+          export PATH="$PWD/out/bootstrap-tools/cmake-$version-$platform/bin:$PATH"
+          build/noinstall/python/python.exe CMake/tests/test_bootstrap.py
           build/noinstall/bin/ninja.exe --version
+      - name: Check the standalone Windows make tool
+        run: |
+          ./bext-cmake.sh -S bootstrap/make -B make-tests -G Ninja -DCMAKE_MAKE_PROGRAM="$PWD/build/noinstall/bin/ninja.exe"
+          ./bext-cmake.sh --build make-tests
+          build/noinstall/python/python.exe bootstrap/make/tests/test_make.py make-tests/bext-make.exe

@@ -87,8 +87,10 @@ if [ ! -x "$cmake_executable" ] || [ ! -x "$ctest_executable" ] || [ ! -x "$cpac
     rm -f "$stamp"
     (
         cd "$build_root"
+        # Upstream probes test-only languages even with its test suite disabled.
         "$source_root/bootstrap" --parallel="$jobs" --prefix="$install_root" -- \
-            -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF -DBUILD_TESTING=OFF
+            -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF -DBUILD_TESTING=OFF \
+            -DCMAKE_Fortran_COMPILER:FILEPATH=NOTFOUND -DCMAKE_Swift_COMPILER:FILEPATH=NOTFOUND
         "$make_program" -j "$jobs" cmake ctest cpack
     )
     cp "$build_root/bin/$executable_name" "$cmake_executable"

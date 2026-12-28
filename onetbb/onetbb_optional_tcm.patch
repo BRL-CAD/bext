@@ -1,0 +1,18 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -133,8 +133,13 @@
+ if(APPLE)
+ option(TBB_BUILD_APPLE_FRAMEWORKS "Build as Apple Frameworks" OFF)
+ endif()
+-if (TCM_BUILD)
+-  set(TCM_BUILD_OPTION_EXPLICITLY_SET TRUE)
++if (NOT DEFINED TCM_BUILD_OPTION_EXPLICITLY_SET)
++  # Remember the initial request before option() caches the enabled default.
++  # Reconfiguration must not turn optional HWLOC discovery into a requirement.
++  set(TCM_BUILD_OPTION_EXPLICITLY_SET FALSE CACHE INTERNAL "TCM was requested explicitly")
++  if (TCM_BUILD)
++    set(TCM_BUILD_OPTION_EXPLICITLY_SET TRUE CACHE INTERNAL "TCM was requested explicitly" FORCE)
++  endif()
+ endif()
+ option(TCM_BUILD "Enable Thread Composability Manager (TCM) build" ON)
+ 

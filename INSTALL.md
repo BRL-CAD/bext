@@ -20,9 +20,11 @@ Additional requirements depend on the enabled stacks:
   Autotools stack is also needed.
 * Appleseed, OSPRay, and additional Qt modules use Python 3.8 or newer.
   The [private Python build](python/README.md) is available on POSIX and
-  MSVC. Qt Base and SVG alone do not require Python.
+  MSVC, IntelLLVM, and native x64 MinGW. Qt Base and SVG alone do not require Python.
 * Selecting Ninja as the top-level generator requires Ninja at configure time.
-  The private Ninja build serves nested builds only.
+  The Intel source-CMake launcher bootstraps that host Ninja. Other launchers
+  require it to be installed. The dependency build also supplies a private
+  Ninja for nested builds.
 * `USE_OSPRAY` needs `m4`.
 
 # MinGW-w64 on Windows
@@ -32,15 +34,16 @@ CMake and Ninja drive the native MinGW-w64 toolchain. Install the build tools
 from that shell.
 
 ```sh
-pacman -S --needed git make mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,python,nasm}
+pacman -S --needed git make mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,nasm}
 ```
 
 To use MSYS2's Qt libraries with the standard `auto` profile, also install
 `mingw-w64-ucrt-x86_64-qt6-base` and `mingw-w64-ucrt-x86_64-qt6-svg`.
 Pass `-DENABLE_QT=ON` when configuring to build bext's pinned Qt Base and Qt
 SVG sources. The `everything` preset enables all six `USE_*` groups and
-builds Qt from those sources. On MinGW it uses the installed Python even
-with `ENABLE_ALL=ON`. Explicit `ENABLE_PYTHON=ON` requires MSVC on Windows.
+builds Qt from those sources. Set `ENABLE_PYTHON=ON` to force the private
+source bootstrap. Visual Studio and an existing Python installation are
+not required for native x64 MinGW. See the [bootstrap details](python/README.md).
 
 Keep the source and build paths free of spaces for the Tcl and Tk configure
 scripts. Run these commands from the bext source directory.
@@ -56,27 +59,36 @@ test.
 
 # MSVC and Intel oneAPI on Windows
 
-Use an x64 Visual Studio developer command prompt with Git, CMake, Ninja,
-and NASM available. For an Intel build, initialize the oneAPI
-compiler environment in the same prompt so that `icx-cl` and its runtimes
-are available alongside the Visual Studio tools. Keep this environment
-active for configure, build, and any downstream tests.
+Use an x64 Visual Studio developer command prompt for MSVC, or an initialized
+oneAPI compiler prompt for Intel. Git and NASM must be available. Use the
+source launcher below to build CMake; the Intel launcher also supplies its
+own host Ninja. An MSVC build using the Ninja generator needs Ninja available
+at configuration time. Keep the selected compiler environment active for
+configure, build, and downstream tests.
 
-The bundled Python build uses the Visual Studio generator's MSBuild, or looks
+The MSVC Python build uses the Visual Studio generator's MSBuild, or looks
 in the active developer environment when using Ninja. To select a different
 MSBuild, configure with `-DPYTHON_MSBUILD_EXECUTABLE:FILEPATH=<path>`. If an
 existing build tree cached the old default, reconfigure with
 `-U PYTHON_MSBUILD_EXECUTABLE` to restore automatic selection.
 
+IntelLLVM (`icx-cl`) builds Python with CMake and Ninja, using the source lists
+from CPython's Windows projects without invoking MSBuild. Intel's Visual Studio
+IDE integration is not required. Initialize the oneAPI environment before
+building to resolve the Microsoft development headers, libraries, and Windows
+SDK that Intel requires. The private interpreter stages its Intel math runtime
+DLL alongside Python. The [source CMake launcher](bootstrap/README.md) also
+builds CMake and host Ninja directly with Intel.
+
 From the bext source directory, use a separate build directory for each
 compiler.
 
 ```cmd
-cmake --preset everything -B build/msvc -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
-cmake --build build/msvc
+bext-cmake.cmd --preset everything -B build/msvc -G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+bext-cmake.cmd --build build/msvc
 
-cmake --preset everything -B build/intel -G Ninja -DCMAKE_C_COMPILER=icx-cl -DCMAKE_CXX_COMPILER=icx-cl
-cmake --build build/intel
+bext-cmake.cmd --preset everything -B build/intel -DCMAKE_C_COMPILER=icx-cl -DCMAKE_CXX_COMPILER=icx-cl
+bext-cmake.cmd --build build/intel
 ```
 
 # Intel oneAPI on Linux

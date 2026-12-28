@@ -1,0 +1,8 @@
+diff --git a/cmake/compiler/ispc.cmake b/cmake/compiler/ispc.cmake
+--- a/cmake/compiler/ispc.cmake
++++ b/cmake/compiler/ispc.cmake
+@@ -252,3 +252,3 @@
+-      DEPENDS ${input} ${ISPC_DEPENDENCIES}
++      DEPENDS "${ISPC_EXECUTABLE}" ${input} ${ISPC_DEPENDENCIES}
+       COMMENT "Building ISPC object ${outdir_relative}/${fname}.dev${ISPC_TARGET_EXT}"
+       COMMAND_EXPAND_LISTS

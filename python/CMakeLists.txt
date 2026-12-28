@@ -3,17 +3,61 @@ if(NOT ENABLE_PYTHON)
 endif()
 
 set(PYTHON_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/python_no_regen.patch")
+set(PYTHON_INPUT_FILES)
+set(python_windows_cmake OFF)
+if(MINGW OR (MSVC AND CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM"))
+  set(python_windows_cmake ON)
+  list(APPEND PYTHON_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/python_static_modules.patch")
+  list(APPEND PYTHON_INPUT_FILES "${CMAKE_CURRENT_SOURCE_DIR}/windows/CMakeLists.txt")
+endif()
+if(MINGW)
+  list(APPEND PYTHON_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/python_mingw.patch")
+  list(APPEND PYTHON_INPUT_FILES "${CMAKE_CURRENT_SOURCE_DIR}/mingw/CMakeLists.txt")
+endif()
 git_submodule_init(cpython PCbuild/pythoncore.vcxproj
   PATCH_FILES ${PYTHON_PATCH_FILES}
+  INPUT_FILES ${PYTHON_INPUT_FILES}
   PATCH_COMMAND_VAR PYTHON_PATCH_COMMAND)
 RegisterDeps(PYTHON)
 
 set(python_probe "${CMAKE_COMMAND}" "-DPython3_EXECUTABLE=${Python3_EXECUTABLE}"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/TestPythonIsolation.cmake")
 
-if(MSVC)
+if(WIN32)
   set(PYTHON_ZLIB_NG_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../zlib-ng/zlib-ng")
   git_submodule_init(../zlib-ng/zlib-ng zlib-ng.h.in)
+endif()
+
+if(python_windows_cmake)
+  set(python_toolchain_args)
+  if(CMAKE_C_COMPILER_ID STREQUAL "IntelLLVM")
+    list(APPEND python_toolchain_args
+      -DCMAKE_PROJECT_INCLUDE_BEFORE:FILEPATH=${PROJECT_SOURCE_DIR}/CMake/WindowsIntelLLVM.cmake)
+  endif()
+  ExternalProject_Add(PYTHON_BLD
+    URL "${CMAKE_CURRENT_SOURCE_DIR}/cpython"
+    PATCH_COMMAND ${PYTHON_PATCH_COMMAND}
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}"
+      -S "${CMAKE_CURRENT_SOURCE_DIR}/windows" -B <BINARY_DIR>
+      -G "${CMAKE_GENERATOR}"
+      -DCMAKE_MAKE_PROGRAM:FILEPATH=${CMAKE_MAKE_PROGRAM}
+      -DCMAKE_C_COMPILER:FILEPATH=${CMAKE_C_COMPILER}
+      -DCMAKE_BUILD_TYPE=Release
+      ${python_toolchain_args}
+      -DCPYTHON_SOURCE_DIR:PATH=<SOURCE_DIR>
+      -DPYTHON_ZLIB_NG_SOURCE_DIR:PATH=${PYTHON_ZLIB_NG_SOURCE_DIR}
+      -DCMAKE_INSTALL_PREFIX:PATH=${PYTHON_INSTALL_DIR}
+    BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+      --config Release --parallel ${BEXT_BUILD_JOBS}
+    INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR> --config Release
+    COMMAND ${python_probe}
+    BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
+    LOG_CONFIGURE ${EXT_BUILD_QUIET}
+    LOG_BUILD ${EXT_BUILD_QUIET}
+    LOG_INSTALL ${EXT_BUILD_QUIET}
+    LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
+    STEP_TARGETS install)
+elseif(MSVC)
   if(PYTHON_MSBUILD_EXECUTABLE)
     set(python_msbuild "${PYTHON_MSBUILD_EXECUTABLE}")
   elseif(CMAKE_VS_MSBUILD_COMMAND)
@@ -38,6 +82,9 @@ if(MSVC)
 
   set(PYTHON_DLL "python315.dll")
   set(PYTHON_FOR_BUILD_SENTINEL "C:/bext-no-bootstrap-python/python.exe")
+  # Keep MSBuild on the exact MSVC tool installation selected by CMake.
+  get_filename_component(python_compiler_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+  get_filename_component(python_compiler_name "${CMAKE_C_COMPILER}" NAME)
   set(PYTHON_MSBUILD_ARGS
     /t:Build /m /nologo /v:minimal /clp:summary
     /p:Configuration=Release
@@ -50,6 +97,8 @@ if(MSVC)
     /p:PythonForBuild=${PYTHON_FOR_BUILD_SENTINEL}
     /p:KillPython=false
     /p:UseJIT=false
+    /p:CLToolPath=${python_compiler_dir}
+    /p:CLToolExe=${python_compiler_name}
     /p:zlibNgDir=${PYTHON_ZLIB_NG_SOURCE_DIR})
   ExternalProject_Add(PYTHON_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/cpython"
@@ -73,6 +122,7 @@ if(MSVC)
     LOG_INSTALL ${EXT_BUILD_QUIET}
     LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
     STEP_TARGETS install)
+
 else()
   # Link both extension modules to the prefixed archive so the private
   # interpreter remains usable after the bundle is relocated or pruned.
@@ -84,6 +134,7 @@ else()
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env
       "HAS_GIT=no-repository"
       "CC=${CMAKE_C_COMPILER}"
+      "CXX=${CMAKE_CXX_COMPILER}"
       "ZLIB_CFLAGS=-I${CMAKE_BUNDLE_INSTALL_PREFIX}/${INCLUDE_DIR}"
       "ZLIB_LIBS=${python_zlib}"
       <SOURCE_DIR>/configure

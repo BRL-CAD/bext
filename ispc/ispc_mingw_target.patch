@@ -1,0 +1,17 @@
+diff --git a/src/ispc.cpp b/src/ispc.cpp
+--- a/src/ispc.cpp
++++ b/src/ispc.cpp
+@@ -2756,8 +2756,13 @@ llvm::Triple Target::GetTriple() const {
+         //"x86_64-pc-windows-msvc"
+         triple.setVendor(llvm::Triple::VendorType::PC);
+         triple.setOS(llvm::Triple::OSType::Win32);
++#ifdef __MINGW32__
++        // Match the MinGW builtins and CRT, including the stack-probe ABI.
++        triple.setEnvironment(llvm::Triple::EnvironmentType::GNU);
++#else
+         triple.setEnvironment(llvm::Triple::EnvironmentType::MSVC);
++#endif
+         break;
+     case TargetOS::custom_linux:
+     case TargetOS::linux:
+         if (m_arch == Arch::x86) {
