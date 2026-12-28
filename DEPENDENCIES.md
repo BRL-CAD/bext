@@ -92,6 +92,7 @@ can be applied without the later art rendering enhancements.
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
 | `python` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
 | `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
+| `quadriflow` | `USE_BRLCAD` | `install` | `eigen` | [repository](https://github.com/starseeker/quadriflow.git) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |
 | `regex` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/regex) |
 | `rkcommon` | `USE_OSPRAY` | `install` | `onetbb`, `patch` | [repository](https://github.com/BRL-CAD/rkcommon) |

@@ -673,6 +673,9 @@ add_project(lmdb GROUPS "BRLCAD")
 # https://eigen.tuxfamily.org
 add_project(eigen GROUPS "BRLCAD;APPLESEED")
 
+# QuadriFlow - optional local source for quad remeshing
+add_project(quadriflow GROUPS "BRLCAD")
+
 # rkcommon -  C++ infrastructure and CMake utilities
 # https://github.com/ospray/rkcommon
 add_project(rkcommon GROUPS "OSPRAY")

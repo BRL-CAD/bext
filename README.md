@@ -141,6 +141,24 @@ directory and enable the consumer with `-DBRLCAD_ENABLE_QMC=ON`. Use
 `OPENQMC_PATCH_FILES` in `openqmc/CMakeLists.txt`; they are applied to the
 staged build copy rather than the source snapshot.
 
+## QuadriFlow for experimental quad remeshing
+
+Place the standalone Boost-free library in `quadriflow/QuadriFlow`.
+From the bext source directory, build it and its prerequisites with
+
+```sh
+git clone https://github.com/starseeker/quadriflow.git quadriflow/QuadriFlow
+git -C quadriflow/QuadriFlow checkout --detach e813668f90ddb5bd35b83722c6681b66dd166c67
+cmake --preset minimal -B build/quadriflow -DCMAKE_BUILD_TYPE=Release
+cmake --build build/quadriflow --target QUADRIFLOW_BLD --config Release
+```
+
+The wrapper uses bext's bundled or system Eigen at build time. Consumers
+can use `find_package(QuadriFlow CONFIG REQUIRED)` and link
+`QuadriFlow::quadriflow`. Set `-DBUILD_STATIC_LIBS=ON` for the additional
+`QuadriFlow::quadriflow_static` target. Use `-DENABLE_QUADRIFLOW=OFF` to
+skip the local build.
+
 ## Additional Qt modules
 
 Set `QT_ADDITIONAL_MODULES` to an ordered list of Qt repository names. The
