@@ -1,7 +1,7 @@
 diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,143 @@
 +# Standalone build of BRL-CAD's Togl (Tcl3D 1.0.2 based) OpenGL Tk widget.
 +#
 +# Produces a shared library exporting Togl3d_Init, the togl.h header, and
@@ -22,17 +22,32 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +# shadow the Tcl/Tk we were pointed at.
 +set(CMAKE_FIND_FRAMEWORK LAST)
 +
-+set(TCL_VERSION_SUFFIX "8.6" CACHE STRING "Tcl/Tk library version suffix")
-+# Windows library names have no dot in the version.
-+string(REPLACE "." "" TCL_VERSION_NODOT "${TCL_VERSION_SUFFIX}")
++set(TCL_VERSION_SUFFIX "8.6" CACHE STRING "Tcl/Tk version to look for in versioned include directories")
 +
 +find_path(TCL_INCLUDE_DIR tcl.h HINTS ${TCL_ROOT}/include ${TCL_ROOT}/include/tcl${TCL_VERSION_SUFFIX})
 +find_path(TK_INCLUDE_DIR tk.h HINTS ${TK_ROOT}/include ${TK_ROOT}/include/tk${TCL_VERSION_SUFFIX} ${TCL_INCLUDE_DIR})
-+find_library(TCL_STUB_LIBRARY NAMES tclstub${TCL_VERSION_SUFFIX} tclstub${TCL_VERSION_NODOT} tclstub
++foreach(v TCL_INCLUDE_DIR TK_INCLUDE_DIR)
++  if (NOT ${v})
++    message(FATAL_ERROR "Togl: ${v} not found; set TCL_ROOT and TK_ROOT")
++  endif ()
++endforeach()
++
++# The headers decide which version is used, so that the libraries found below
++# match them.
++file(STRINGS "${TK_INCLUDE_DIR}/tk.h" TK_VERSION_LINE REGEX "^#[ \t]*define[ \t]+TK_VERSION[ \t]")
++if (NOT TK_VERSION_LINE MATCHES "\"([0-9]+\\.[0-9]+)\"")
++  message(FATAL_ERROR "Togl: no version found in ${TK_INCLUDE_DIR}/tk.h")
++endif ()
++set(TK_VERSION "${CMAKE_MATCH_1}")
++# Windows library names have no dot in the version.
++string(REPLACE "." "" TK_VERSION_NODOT "${TK_VERSION}")
++
++# Tcl/Tk 9 stub libraries have no version in their names.
++find_library(TCL_STUB_LIBRARY NAMES tclstub${TK_VERSION} tclstub${TK_VERSION_NODOT} tclstub
 +  HINTS ${TCL_ROOT}/lib ${TCL_ROOT}/${CMAKE_INSTALL_LIBDIR})
-+find_library(TK_STUB_LIBRARY NAMES tkstub${TCL_VERSION_SUFFIX} tkstub${TCL_VERSION_NODOT} tkstub
++find_library(TK_STUB_LIBRARY NAMES tkstub${TK_VERSION} tkstub${TK_VERSION_NODOT} tkstub
 +  HINTS ${TK_ROOT}/lib ${TK_ROOT}/${CMAKE_INSTALL_LIBDIR} ${TCL_ROOT}/lib)
-+foreach(v TCL_INCLUDE_DIR TK_INCLUDE_DIR TCL_STUB_LIBRARY TK_STUB_LIBRARY)
++foreach(v TCL_STUB_LIBRARY TK_STUB_LIBRARY)
 +  if (NOT ${v})
 +    message(FATAL_ERROR "Togl: ${v} not found; set TCL_ROOT and TK_ROOT")
 +  endif ()
@@ -48,7 +63,7 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +  endif ()
 +endif ()
 +set(TOGL_WINDOWING "${TOGL_WINDOWING}" CACHE STRING "Togl GL binding: NSOPENGL, X11 or WGL")
-+message(STATUS "Togl: using ${TOGL_WINDOWING}")
++message(STATUS "Togl: using ${TOGL_WINDOWING} with Tk ${TK_VERSION}")
 +
 +set(TOGL_SRCS togl.c toglFont.c)
 +add_library(togl SHARED ${TOGL_SRCS})
@@ -73,11 +88,12 @@ diff -Naur a/CMakeLists.txt b/CMakeLists.txt
 +  TOGL_BUILD USE_TCL_STUBS USE_TK_STUBS TOGL_USE_OVERLAY=0 TOGL_${TOGL_WINDOWING})
 +target_link_libraries(togl PRIVATE ${TK_STUB_LIBRARY} ${TCL_STUB_LIBRARY})
 +
-+# TkpMakeWindow comes from the Tk library itself, not the stub table, and
-+# macOS and Windows refuse undefined symbols in a shared library at link time.
-+if (APPLE OR WIN32)
++# With Tk 8, TkpMakeWindow comes from the Tk library itself, not the stub table,
++# and macOS and Windows refuse undefined symbols in a shared library at link
++# time.  Tk 9 has Tk_MakeWindow in the stub table instead.
++if ((APPLE OR WIN32) AND TK_VERSION VERSION_LESS 9)
 +  find_library(TK_LIBRARY NAMES
-+    tk${TCL_VERSION_SUFFIX} tk${TCL_VERSION_NODOT}t tk${TCL_VERSION_NODOT} tk
++    tk${TK_VERSION} tk${TK_VERSION_NODOT}t tk${TK_VERSION_NODOT} tk
 +    HINTS ${TK_ROOT}/lib)
 +  if (NOT TK_LIBRARY)
 +    message(FATAL_ERROR "Togl: TK_LIBRARY not found; set TK_ROOT")
