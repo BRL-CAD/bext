@@ -13,8 +13,10 @@ Use an absolute `STAGED_PREFIX`, keep its `bin` directory on `PATH`, and pass
 the same compiler options used for the dependency build. MinGW uses the
 MSYS2 UCRT64 shell and `bext-cmake.sh`. OCCT must have been configured with
 `OCCT_BUILD_TEST_TOOLKITS=ON`.
-Set `BEXT_OPTIONAL_COMPONENTS` to a subset of `OCCT;OPENQMC;TOGL;QUADRIFLOW`
-to validate individual components.
+To validate individual components, set `BEXT_OPTIONAL_COMPONENTS` to a subset
+of `OCCT;OPENQMC;TOGL;QUADRIFLOW;KIGUMI`. The Kigumi consumer is opt-in.
+Use `-DBEXT_OPTIONAL_COMPONENTS=KIGUMI` with the install tree produced by
+`KIGUMI_BLD-install` to test a one-sided plate cut with the packaged headers.
 
 The consumers check OCCT solid construction and BRep serialization, OpenQMC
 sampling and domain branching, Togl package loading and OpenGL drawing and

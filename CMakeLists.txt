@@ -560,6 +560,9 @@ add_project(zstd GROUPS "APPLESEED;OSPRAY;BRLCAD")
 # https://github.com/zlib-ng/minizip-ng
 add_project(minizip-ng GROUPS "APPLESEED;BRLCAD")
 
+# Kigumi - optional local source for plate BoT trimming
+add_project(kigumi GROUPS "BRLCAD")
+
 # OCCT - optional local source for the FreeCAD importer
 add_project(occt GROUPS "BRLCAD")
 

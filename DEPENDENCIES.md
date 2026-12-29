@@ -55,6 +55,7 @@ can be applied without the later art rendering enhancements.
 | `itk` | `USE_TCL` | `install` | `patch`, `tcl`, `tk` | [repository](https://github.com/BRL-CAD/itk) |
 | `iwidgets` | `USE_TCL` | `install` | `patch`, `itk` | [repository](https://github.com/BRL-CAD/iwidgets) |
 | `jpeg` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_GDAL` | `install` | `patch` | [repository](https://github.com/BRL-CAD/libjpeg-turbo) |
+| `kigumi` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/kigumi) |
 | `lemon` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/lemon) |
 | `lief` | always considered | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/LIEF) |
 | `litehtml` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/litehtml) |

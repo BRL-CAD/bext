@@ -1,0 +1,35 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -19,11 +19,14 @@
+ add_library(kigumi INTERFACE)
+ add_library(kigumi::kigumi ALIAS kigumi)
+ target_compile_features(kigumi INTERFACE cxx_std_17)
+-target_include_directories(kigumi INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
++include(GNUInstallDirs)
++target_include_directories(kigumi INTERFACE
++    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
++    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/kigumi>")
+ if(NOT kigumi_deps STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+     target_include_directories(kigumi SYSTEM INTERFACE "${kigumi_deps}/include")
+ endif()
+-target_include_directories(kigumi SYSTEM INTERFACE "${kigumi_deps}/vendor/include")
++target_include_directories(kigumi SYSTEM INTERFACE "$<BUILD_INTERFACE:${kigumi_deps}/vendor/include>")
+ target_compile_definitions(kigumi INTERFACE
+     CGAL_LICENSE_ERROR BOOST_MP_STANDALONE)
+ target_link_libraries(kigumi INTERFACE Threads::Threads)
+@@ -38,3 +41,15 @@
+     enable_testing()
+     add_subdirectory(tests)
+ endif()
++
++# Only consumers of this target should see the private Boost and CGAL subsets.
++install(DIRECTORY include/ vendor/include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/kigumi")
++set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/kigumi")
++install(TARGETS kigumi EXPORT kigumiTargets)
++install(EXPORT kigumiTargets NAMESPACE kigumi:: DESTINATION "${package_dir}")
++file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/kigumiConfig.cmake" [=[
++include(CMakeFindDependencyMacro)
++find_dependency(Threads)
++include("${CMAKE_CURRENT_LIST_DIR}/kigumiTargets.cmake")
++]=])
++install(FILES "${CMAKE_CURRENT_BINARY_DIR}/kigumiConfig.cmake" DESTINATION "${package_dir}")

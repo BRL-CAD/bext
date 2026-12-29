@@ -103,6 +103,34 @@ For preparing, declaring, and adopting a snapshot, see the
 [maintainer guide](MAINTAINING.md#dependency-lifecycle) and its
 [pugixml walkthrough](MAINTAINING.md#example-pugixml-from-local-snapshot-to-submodule).
 
+## Kigumi for trimming plate BoTs
+
+Place a snapshot of the BRL-CAD fork in `kigumi/kigumi`. Use its `brlcad`
+branch. The upstream interface refines both operands and lacks the
+`Corefine_mode::LEFT_ONLY` operation needed by `bot trim`. The fork supplies
+its own C++17 exact kernel, Boost headers and detria triangulator.
+
+Run these commands from the bext source directory to try the reviewed revision.
+
+```sh
+git clone --branch brlcad https://github.com/BRL-CAD/kigumi.git kigumi/kigumi
+git -C kigumi/kigumi checkout --detach 0c666570fd74486ecf4ac6448217a0628b501317
+cmake --preset auto -B build/kigumi-eval
+cmake --build build/kigumi-eval --config Release --target KIGUMI_BLD-install
+```
+
+Omit the target to build the full bundle and point BRL-CAD's
+`BRLCAD_EXT_DIR` at the bext build directory. Clear any previous
+`BRLCAD_KIGUMI_SOURCE_DIR` override to test the installed package.
+Use `-DENABLE_KIGUMI=OFF` to skip the local snapshot. BRL-CAD can also
+use a system installation that passes its C++17 and one-sided corefinement
+checks.
+
+The install patch exports `kigumi::kigumi` through the standard
+`find_package(kigumi CONFIG)` call. The target carries the strict floating-point
+options and private include root. Link it only to the code using
+Kigumi to keep its CGAL and Boost headers isolated.
+
 ## Obol for scene graph rendering
 
 Place an Obol checkout in `obol/obol` to include it in the BRL-CAD dependency
