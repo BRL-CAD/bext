@@ -1,0 +1,37 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -50,6 +50,9 @@
+   context sharing display lists with another widget's, or a private one.
+   Togl's `-sharelist` only applies when a widget is created; a display
+   manager needs to change sharing on a widget already in use.
++* `togl_failed_create.patch`: clean up when creating a widget fails.  Its
++  window stayed behind with a pointer to the freed widget, and on Aqua the
++  cleanup used an uninitialized view.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -1937,6 +1937,9 @@
+     togl->TkWin = tkwin;
+     togl->Interp = interp;
+     togl->VisInfo = NULL;
++#if defined(TOGL_NSOPENGL)
++    togl->nsview = nil;
++#endif
+     togl->OverlayWindow = None;
+     togl->OverlayCmap = None;
+     togl->OverlayTransparentPixel = 0;
+@@ -3411,6 +3414,10 @@
+             Tk_UnsetGrid(tkwin);
+         }
+         Tk_DestroyWindow(tkwin);
++    } else if (tkwin != NULL) {
++        /* The widget failed before it had a window.  Tk still knows the
++         * path, and would call back into the freed widget through it. */
++        Tk_DestroyWindow(tkwin);
+     }
+ 
+     Tcl_Release((ClientData) togl);

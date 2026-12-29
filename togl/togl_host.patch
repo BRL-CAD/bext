@@ -1,0 +1,254 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -55,6 +55,9 @@
+   cleanup used an uninitialized view.
+ * `togl_resize.patch`: swap once after a resize on X11.  GLX may keep drawing
+   at the old size until then, which lost part of the next frame.
++* `togl_host.patch`: more of the C API, so that a host needs no platform code
++  of its own: `Togl3d_Create`, `_ReadPixels` (the frame on screen, from the
++  window on X11) and `_NeedsRedraw`.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -115,6 +115,7 @@
+ #  include <X11/Xlib.h>
+ #  include <X11/Xutil.h>
+ #  include <X11/Xatom.h>        /* for XA_RGB_DEFAULT_MAP atom */
++#  include <X11/Xproto.h>       /* for X_GetImage */
+ #  include <GL/glx.h>
+ 
+ /*** Mac headers ***/
+@@ -355,6 +356,8 @@
+ /* 
+  * Prototypes for functions local to this file
+  */
++static int CreateTogl(ClientData clientData, Tcl_Interp *interp,
++                       int objc, Tcl_Obj *const *objv, const char *cmdName);
+ static int Togl_ObjCmd(ClientData clientData, Tcl_Interp *interp,
+                        int objc, Tcl_Obj *const *objv);
+ static void Togl_ObjCmdDelete(ClientData clientData);
+@@ -1874,6 +1877,19 @@
+ Togl_ObjCmd(ClientData clientData, Tcl_Interp *interp, int objc,
+         Tcl_Obj *const *objv)
+ {
++    return CreateTogl(clientData, interp, objc, objv, NULL);
++}
++
++/* 
++ * CreateTogl
++ *
++ *   Does the work of Togl_ObjCmd.  The widget command is named after the
++ *   window's path unless cmdName is given.
++ */
++static int
++CreateTogl(ClientData clientData, Tcl_Interp *interp, int objc,
++        Tcl_Obj *const *objv, const char *cmdName)
++{
+     Togl_PackageGlobals *tpg;
+     Togl   *togl;
+     Tk_Window tkwin;
+@@ -2018,7 +2034,8 @@
+     sDebugOutChan = Tcl_GetStdChannel (TCL_STDOUT);
+ 
+     /* Create command event handler */
+-    togl->widgetCmd = Tcl_CreateObjCommand(interp, Tk_PathName(tkwin),
++    togl->widgetCmd = Tcl_CreateObjCommand(interp,
++            cmdName ? cmdName : Tk_PathName(tkwin),
+             Togl_ObjWidget, (ClientData) togl, ToglCmdDeletedProc);
+ 
+     /* 
+@@ -4341,11 +4358,49 @@
+  */
+ 
+ Togl *
+-Togl3d_FromName(Tcl_Interp *interp, const char *path)
++Togl3d_Create(Tcl_Interp *interp, const char *path, const char *command,
++        int argc, const char *const argv[])
+ {
+     Tcl_CmdInfo info;
+-
+-    if (!interp || !path || Tcl_GetCommandInfo(interp, path, &info) == 0
++    Tcl_Obj **objv;
++    Togl   *togl = NULL;
++    int     i;
++
++    if (!interp || !path || argc < 0 || (argc > 0 && !argv)
++            || Togl3d_Init(interp) != TCL_OK)
++        return NULL;
++    Tcl_ResetResult(interp);
++    if (Tcl_GetCommandInfo(interp, "::togl3d", &info) == 0
++            || info.objProc != Togl_ObjCmd) {
++        Tcl_AppendResult(interp, "togl3d is not this library's command",
++                (char *) NULL);
++        return NULL;
++    }
++
++    objv = (Tcl_Obj **) ckalloc((argc + 2) * sizeof (Tcl_Obj *));
++    objv[0] = Tcl_NewStringObj("::togl3d", -1);
++    objv[1] = Tcl_NewStringObj(path, -1);
++    for (i = 0; i < argc; i++)
++        objv[i + 2] = Tcl_NewStringObj(argv[i], -1);
++    for (i = 0; i < argc + 2; i++)
++        Tcl_IncrRefCount(objv[i]);
++    if (CreateTogl(info.objClientData, interp, argc + 2, objv, command)
++            == TCL_OK) {
++        Tcl_ResetResult(interp);
++        togl = Togl3d_FromName(interp, command ? command : path);
++    }
++    for (i = 0; i < argc + 2; i++)
++        Tcl_DecrRefCount(objv[i]);
++    ckfree((char *) objv);
++    return togl;
++}
++
++Togl *
++Togl3d_FromName(Tcl_Interp *interp, const char *command)
++{
++    Tcl_CmdInfo info;
++
++    if (!interp || !command || Tcl_GetCommandInfo(interp, command, &info) == 0
+             || info.objProc != Togl_ObjWidget)
+         return NULL;
+     return (Togl *) info.objClientData;
+@@ -4389,6 +4444,100 @@
+ Togl3d_TkWindow(const Togl *togl)
+ {
+     return togl ? togl->TkWin : NULL;
++}
++
++#if defined(TOGL_X11)
++/* Some GLX providers present to the X window only and leave GL_FRONT empty,
++ * so read the window itself. */
++static int
++ReadWindow(const Togl *togl, int width, int height, int channels,
++        unsigned char *pixels)
++{
++    Tk_ErrorHandler handler;
++    XImage *image;
++    unsigned long mask[3], unit, pixel;
++    int     x, y, i;
++
++    /* X refuses to read a window that is hidden or partly off the screen,
++     * and Tk exits on X errors nobody handles. */
++    handler = Tk_CreateErrorHandler(togl->display, BadMatch, X_GetImage, -1,
++            NULL, NULL);
++    image = XGetImage(togl->display, Tk_WindowId(togl->TkWin), 0, 0, width,
++            height, AllPlanes, ZPixmap);
++    Tk_DeleteErrorHandler(handler);
++    if (image == NULL)
++        return -1;
++    mask[0] = image->red_mask;
++    mask[1] = image->green_mask;
++    mask[2] = image->blue_mask;
++    if (!mask[0] || !mask[1] || !mask[2]) {
++        XDestroyImage(image);
++        return -1;
++    }
++    for (y = height - 1; y >= 0; y--) {
++        for (x = 0; x < width; x++, pixels += channels) {
++            pixel = XGetPixel(image, x, y);
++            for (i = 0; i < 3; i++) {
++                /* Dividing by a mask's lowest bit shifts its channel down. */
++                unit = mask[i] & (~mask[i] + 1);
++                pixels[i] = (unsigned char) ((pixel & mask[i]) / unit * 255
++                        / (mask[i] / unit));
++            }
++            if (channels == 4)
++                pixels[3] = 255;
++        }
++    }
++    XDestroyImage(image);
++    return 0;
++}
++#endif
++
++int
++Togl3d_ReadPixels(Togl *togl, int width, int height, int channels,
++        unsigned char *pixels)
++{
++    int     w = 0, h = 0;
++
++    if (!pixels || (channels != 3 && channels != 4)
++            || Togl3d_FramebufferSize(togl, &w, &h) != 0
++            || width <= 0 || height <= 0 || width != w || height != h
++            || Togl3d_MakeCurrent(togl) != 0)
++        return -1;
++    glFinish();
++#if defined(TOGL_X11)
++    return ReadWindow(togl, width, height, channels, pixels);
++#else
++    {
++        GLint   buffer;
++
++        glGetIntegerv(GL_READ_BUFFER, &buffer);
++        glPushClientAttrib(GL_CLIENT_PIXEL_STORE_BIT);
++        glReadBuffer(GL_FRONT);
++        glPixelStorei(GL_PACK_ALIGNMENT, 1);
++        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
++        glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
++        glPixelStorei(GL_PACK_SKIP_ROWS, 0);
++        glReadPixels(0, 0, width, height, channels == 4 ? GL_RGBA : GL_RGB,
++                GL_UNSIGNED_BYTE, pixels);
++        glPopClientAttrib();
++        glReadBuffer(buffer);
++    }
++    return 0;
++#endif
++}
++
++int
++Togl3d_NeedsRedraw(const Togl *togl, const XEvent *event)
++{
++    if (!togl || !event || event->type != Expose || event->xexpose.count != 0)
++        return 0;
++#if defined(TOGL_NSOPENGL)
++    /* The view keeps its own image, and Tk sends an Expose whenever anything
++     * in the toplevel redraws. */
++    return 0;
++#else
++    return 1;
++#endif
+ }
+ 
+ /* Hosts whose own Tk event handler consumes structure events (a generic
+diff -Naur a/togl.h b/togl.h
+--- a/togl.h
++++ b/togl.h
+@@ -98,16 +98,32 @@
+ /* Drawing into a widget from C.  Sizes are in GL pixels, which is the Tk
+  * size times the pixel scale (2 on Retina displays).  Each call returns 0
+  * on success. */
++/* Create a widget at the given window path, with widget options such as
++ * {"-double", "true"}.  The widget's Tcl command is named after the path
++ * unless command gives another name for it.  Returns NULL on failure and
++ * leaves the reason in the interpreter's result. */
++TOGL_EXPORT Togl *Togl3d_Create(Tcl_Interp *interp, const char *path,
++    const char *command, int argc, const char *const argv[]);
++/* Find a widget by the name of its Tcl command. */
+ TOGL_EXPORT Togl *Togl3d_FromName(Tcl_Interp *interp,
+-    const char *path);
++    const char *command);
+ TOGL_EXPORT int Togl3d_MakeCurrent(Togl *togl);
+ TOGL_EXPORT int Togl3d_SwapBuffers(Togl *togl);
+ TOGL_EXPORT int Togl3d_FramebufferSize(Togl *togl,
+     int *width, int *height);
+ TOGL_EXPORT int Togl3d_PixelScale(const Togl *togl);
+ TOGL_EXPORT Tk_Window Togl3d_TkWindow(const Togl *togl);
++/* Read the frame on screen, which is what the last swap showed.  Rows run
++ * from the bottom up without padding, with 3 (RGB) or 4 (RGBA) bytes per
++ * pixel.  The width and height must be the current framebuffer size.  This
++ * makes the widget's context current. */
++TOGL_EXPORT int Togl3d_ReadPixels(Togl *togl, int width, int height,
++    int channels, unsigned char *pixels);
+ /* Pass on window events a host's own Tk handler consumed. */
+ TOGL_EXPORT int Togl3d_HandleEvent(Togl *togl, XEvent *event);
++/* Whether an event means the widget has to be drawn again.  Returns 1 if so
++ * and 0 if not. */
++TOGL_EXPORT int Togl3d_NeedsRedraw(const Togl *togl, const XEvent *event);
+ /* Replace the widget's context with a new one of the same pixel format
+  * that shares display lists and textures with source's context, or with
+  * no other context when source is NULL.  Objects only in the old context

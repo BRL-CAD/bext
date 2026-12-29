@@ -1,0 +1,29 @@
+diff -Naur a/README.brlcad b/README.brlcad
+--- a/README.brlcad
++++ b/README.brlcad
+@@ -53,6 +53,8 @@
+ * `togl_failed_create.patch`: clean up when creating a widget fails.  Its
+   window stayed behind with a pointer to the freed widget, and on Aqua the
+   cleanup used an uninitialized view.
++* `togl_resize.patch`: swap once after a resize on X11.  GLX may keep drawing
++  at the old size until then, which lost part of the next frame.
+ 
+ Keep local changes small and auditable so a future Tcl3D update can be rebased
+ against this baseline.
+diff -Naur a/togl.c b/togl.c
+--- a/togl.c
++++ b/togl.c
+@@ -3471,6 +3471,13 @@
+           SetMacBufRect(togl);
+ #endif
+           Togl_MakeCurrent(togl);
++#if defined(TOGL_X11)
++          /* GLX may keep drawing at the old size until the next swap, which
++           * would lose part of the first frame after a resize. */
++          if (togl->DoubleFlag) {
++              Togl_SwapBuffers(togl);
++          }
++#endif
+           if (togl->ReshapeProc) {
+               if (Togl_CallCallback(togl, togl->ReshapeProc) != TCL_OK) {
+                   Tcl_BackgroundError (togl->Interp);

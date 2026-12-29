@@ -21,6 +21,9 @@ if (ENABLE_TOGL)
     togl_cocoa.patch
     togl_cmake.patch
     togl_share.patch
+    togl_failed_create.patch
+    togl_resize.patch
+    togl_host.patch
   )
 
   if (TARGET TK_BLD)
