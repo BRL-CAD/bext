@@ -307,6 +307,9 @@ output trees under that prefix:
   exclusions and an audit trail for excluded and retained large files
 * `bext-noinstall-manifest.json` - build-only files recorded by the current
   build; untracked residue is excluded from release archives
+* `bext-build-component-manifest.json` - ownership of all tracked `install/`
+  build inputs, including headers and tools excluded from downstream runtime
+  packages
 * `bext-package.build.spdx.json` and `bext-package.build.cdx.json` - the
   complete packaged bext product, covering both tracked output trees
 
@@ -320,6 +323,11 @@ The existing `bext.build.*` inventory remains install-only for BRL-CAD and
 other redistribution consumers. The separate `bext-package.build.*` inventory
 describes the reusable bext archive itself, including its native build tools
 and incorporated vendored code.
+The reusable archive keeps Bison, Qt tools and development headers available
+for BRL-CAD compilation. The default `RUNTIME` profile and `REDISTRIBUTABLE`
+policy apply to BRL-CAD's installation boundary, not to that build-support
+archive. They exclude build tools and development files from BRL-CAD's runtime
+install rules and binary packages.
 
 See the [SBOM guide](SBOM.md) for source inventories, generation commands,
 validation, and choosing the correct build inventory.

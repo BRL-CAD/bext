@@ -315,6 +315,9 @@ keep that selection logic in `<dependency>/SbomSelection.cmake` and register it
 from the dependency wrapper with `bext_sbom_selector`. Set `TARGET` to the
 owning ExternalProject; discard builds snapshot its registered configure cache
 after installation and before removing the project's working tree.
+Selectors run for both ownership views. `BEXT_SBOM_PACKAGE_VIEW` is true for
+the reusable archive, whose package list must include retained build tools;
+it is false for the downstream install view governed by the package profile.
 Keep shared package compatibility settings in `<dependency>/BuildSettings.cmake`.
 The root build discovers these before configuring wrappers so coupled stacks
 can inspect one another's requirements. Keep package-specific SBOM checks in
@@ -406,6 +409,35 @@ Binary inputs, including reference images, remain byte-exact. Use
 as Qt and Tk's. Binary artifact integrity hashes remain byte-exact.
 An interrupted reset is retried on the next configure. Cleanup failures stop
 configuration before a replacement source stamp is written.
+
+Windows finalization resolves the PE imports of delivered binaries and stages
+their non-system runtime dependencies. MSYS2 package records supply versions,
+license declarations, and original notices; Intel SDKs supply their runtime
+redistribution list and license files. Microsoft redistributables come from
+the initialized SDK or the Windows system directory, so collection does not
+require a Visual Studio compiler installation. Versions come from the DLL
+resources, with license terms recorded by reference to the installer
+and SDK redistribution notice. Those proprietary terms remain `NOASSERTION`
+in the SPDX license fields rather than being assigned an invented expression.
+
+The generated `bext-runtime-inventory.json` records runtime provenance and file
+hashes. Runtime packages and dependency edges join the build-context SPDX and
+CycloneDX documents and the component manifests. Runtime files bypass path
+rewriting so their original bytes and vendor signatures are preserved. The
+finalizer also loads the delivered DLLs with only bundle and Windows system
+directories on `PATH`. Unresolved dependencies or missing license evidence
+stop finalization.
+
+For an SDK without supported package records, set
+`BEXT_WINDOWS_RUNTIME_METADATA` to a JSON file containing a `packages` array.
+Each entry supplies `dlls` (DLL basenames), `name`, `version`, `url`, `purl`,
+`license`, and `licenseFiles` (absolute paths to original notices). Optional
+`licenseName` and `sourceInfo` describe custom terms and provenance. Local
+source paths are used for collection and are not copied into the SBOM.
+
+The Windows Qt profile disables database drivers and uses Schannel for TLS,
+avoiding incidental database clients and a dynamically discovered OpenSSL SDK.
+Standalone SQLite remains independent of Qt's optional SQL drivers.
 
 For a custom patch driver, still register every input with `PATCH_FILES`,
 including platform-specific and install-step patches, but omit
@@ -562,6 +594,7 @@ in a fresh output tree when removed or changed products could remain installed.
 | `noinstall/` | Build tools and compile-time-only assets; not automatically part of a downstream binary distribution. |
 | `bext-install-manifest.json` | Finalized installed-file classifications and producer-prefix information used by downstream staging. |
 | `bext-install-exclude-manifest.json` | Profile-driven downstream exclusions, per-file decisions, and retained-large-file audit records. |
+| `bext-build-component-manifest.json` | Complete tracked `install/` ownership for the reusable build-support archive, before downstream exclusions. |
 | `bext-noinstall-manifest.json` | Build-only files tracked for the current archive; stale unrecorded files are excluded. |
 | `bext.spdx.json` | Repository dependency inventory for a committed bext revision, including projects outside the active build profile. |
 | `bext.cdx.json` | The same source inventory serialized as CycloneDX 1.6 JSON. |

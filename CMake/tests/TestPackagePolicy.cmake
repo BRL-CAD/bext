@@ -91,6 +91,12 @@ set(BEXT_PACKAGE_GROUP_large_PATTERNS "^man/large-(small|big)$")
     message(FATAL_ERROR "Package policy case ${name} failed: ${output}${error}")
   endif()
 
+  file(READ "${build}/bext-build-component-manifest.json" build_components)
+  foreach(path man/runtime man/license man/development man/build man/auxiliary man/test man/large-small man/large-big)
+    bext_test_require_contains("${build_components}" "\"${path}\"" "Build-support ownership")
+  endforeach()
+  bext_test_require_not_contains("${build_components}" "man/stale" "Untracked build-support output")
+
   file(READ "${root}/excluded.json" manifest)
   string(JSON schema GET "${manifest}" schema)
   string(JSON actual_profile GET "${manifest}" profile)

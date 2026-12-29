@@ -46,8 +46,18 @@ endif (NOT WIN32)
 # Reuse the libraries already built and staged by bext.  Supplying bext's find
 # modules is necessary because its collision-avoiding zlib and libpng filenames
 # are intentionally different from upstream defaults.
+if(WIN32)
+  # Schannel supplies Windows TLS without a dynamically discovered OpenSSL SDK.
+  list(APPEND QT_CMAKE_OPTS "-DFEATURE_openssl=OFF" "-DFEATURE_schannel=ON")
+  # Database drivers are outside the Windows GUI profile. Do not pick up
+  # clients just because their headers are present in a compiler installation.
+  foreach(driver IN ITEMS db2 ibase mimer mysql oci odbc psql sqlite tds)
+    list(APPEND QT_CMAKE_OPTS "-DFEATURE_sql_${driver}=OFF")
+  endforeach()
+else()
+  list(APPEND CONFIG_EXTRA_OPTS -no-sql-sqlite)
+endif()
 list(APPEND CONFIG_EXTRA_OPTS
-  -no-sql-sqlite
   -system-zlib
   -system-libpng
   -system-libjpeg

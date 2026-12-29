@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.26)
 
 foreach(field BEXT_INSTALL_ROOT BEXT_NOINSTALL_ROOT BEXT_BINARY_ROOT
-    BEXT_ACTIVE_COMPONENTS BEXT_COMPONENT_MANIFEST BEXT_NOINSTALL_MANIFEST
-    BEXT_PACKAGE_COMPONENT_MANIFEST BEXT_SYSTEM_NAME)
+    BEXT_ACTIVE_COMPONENTS BEXT_NOINSTALL_MANIFEST
+    BEXT_PACKAGE_COMPONENT_MANIFEST BEXT_SYSTEM_NAME BEXT_BUILD_COMPONENT_MANIFEST)
   if(NOT DEFINED ${field} OR "${${field}}" STREQUAL "")
     message(FATAL_ERROR "${field} is required")
   endif()
@@ -20,9 +20,15 @@ function(bext_track_noinstall path component)
   string(SHA256 key "${path}")
   if(DEFINED noinstall_component_${key})
     if(NOT "${noinstall_component_${key}}" STREQUAL "${component}")
-      message(FATAL_ERROR "Conflicting noinstall ownership for ${path}")
+      if(NOT ARGV2 STREQUAL "RUNTIME")
+        message(FATAL_ERROR "Conflicting noinstall ownership for ${path}")
+      endif()
+      # A project may copy an SDK DLL beside its tool. Its license and package
+      # provenance still belong to the runtime provider.
+      list(REMOVE_ITEM noinstall_records "${path}|${noinstall_component_${key}}")
+    else()
+      return()
     endif()
-    return()
   endif()
   set(noinstall_component_${key} "${component}" PARENT_SCOPE)
   set(noinstall_files ${noinstall_files} "${path}" PARENT_SCOPE)
@@ -72,6 +78,21 @@ bext_track_noinstall("${supply_chain_tool}" "bext-supply-chain")
 bext_track_noinstall("share/doc/legal/bext-supply-chain-public-domain.txt" "bext-supply-chain")
 bext_track_noinstall("share/doc/legal/nlohmann-json.txt" "nlohmann-json")
 bext_track_noinstall("build-stamp" "bext-supply-chain")
+if(BEXT_WINDOWS_RUNTIME_INVENTORY AND EXISTS "${BEXT_WINDOWS_RUNTIME_INVENTORY}")
+  file(READ "${BEXT_WINDOWS_RUNTIME_INVENTORY}" runtime_inventory)
+  string(JSON count LENGTH "${runtime_inventory}" files)
+  if(count GREATER 0)
+    math(EXPR last "${count} - 1")
+    foreach(index RANGE 0 ${last})
+      string(JSON root GET "${runtime_inventory}" files ${index} root)
+      if(root STREQUAL "noinstall")
+        string(JSON path GET "${runtime_inventory}" files ${index} path)
+        string(JSON component GET "${runtime_inventory}" files ${index} component)
+        bext_track_noinstall("${path}" "${component}" RUNTIME)
+      endif()
+    endforeach()
+  endif()
+endif()
 list(REMOVE_DUPLICATES noinstall_files)
 list(SORT noinstall_files)
 list(SORT noinstall_records)
@@ -107,14 +128,11 @@ file(WRITE "${BEXT_NOINSTALL_MANIFEST}.tmp"
 file(COPY_FILE "${BEXT_NOINSTALL_MANIFEST}.tmp" "${BEXT_NOINSTALL_MANIFEST}" ONLY_IF_DIFFERENT)
 file(REMOVE "${BEXT_NOINSTALL_MANIFEST}.tmp")
 
-file(READ "${BEXT_COMPONENT_MANIFEST}" install_manifest)
-set(package_manifest "${install_manifest}")
-string(REGEX REPLACE "\"install_root\"[ \t\r\n]*:[ \t\r\n]*\"install\""
-  "\"install_root\": \".\""
-  package_manifest "${package_manifest}")
+file(READ "${BEXT_BUILD_COMPONENT_MANIFEST}" install_manifest)
+string(JSON package_files GET "${install_manifest}" files)
 string(REGEX REPLACE "\"path\"[ \t\r\n]*:[ \t\r\n]*\""
   "\"path\": \"install/"
-  package_manifest "${package_manifest}")
+  package_files "${package_files}")
 string(JSON install_file_count LENGTH "${install_manifest}" files)
 set(file_entries "")
 if(install_file_count GREATER 0)
@@ -133,9 +151,8 @@ foreach(record IN LISTS noinstall_records)
     "${separator}    {\"path\": \"${path_json}\", \"component\": \"${component_json}\"}")
   set(separator ",\n")
 endforeach()
-string(REGEX REPLACE
-  "[]][ \t\r\n]*,[ \t\r\n]*\"packages\"[ \t\r\n]*:[ \t\r\n]*[[]"
-  "${file_entries}\n  ],\n  \"packages\": [" package_manifest "${package_manifest}")
+string(REGEX REPLACE "[]][ \t\r\n]*$" "${file_entries}\n  ]"
+  package_files "${package_files}")
 
 set(package_entries "")
 set(package_separator "")
@@ -154,14 +171,12 @@ if(NOT install_manifest MATCHES
   string(APPEND package_entries
     "${package_separator}    {\"component\": \"nlohmann-json\", \"id\": \"CMake/json.hpp\", \"spdx_id\": \"SPDXRef-Package-nlohmann-json\", \"primary\": true, \"output\": \"noinstall\"}")
 endif()
-string(REGEX MATCH "[]][ \t\r\n]*\}[ \t\r\n]*$" package_suffix "${package_manifest}")
-if(package_suffix STREQUAL "")
-  message(FATAL_ERROR "Unable to locate the package array in ${BEXT_COMPONENT_MANIFEST}")
-endif()
-string(FIND "${package_manifest}" "${package_suffix}" package_end REVERSE)
-string(SUBSTRING "${package_manifest}" 0 ${package_end} package_prefix)
-file(WRITE "${BEXT_PACKAGE_COMPONENT_MANIFEST}.tmp"
-  "${package_prefix}${package_entries}${package_suffix}")
+string(JSON packages GET "${install_manifest}" packages)
+string(REGEX REPLACE "[]][ \t\r\n]*$" "${package_entries}\n  ]" packages "${packages}")
+string(JSON package_manifest SET "${install_manifest}" install_root "\".\"")
+string(JSON package_manifest SET "${package_manifest}" files "${package_files}")
+string(JSON package_manifest SET "${package_manifest}" packages "${packages}")
+file(WRITE "${BEXT_PACKAGE_COMPONENT_MANIFEST}.tmp" "${package_manifest}\n")
 file(COPY_FILE "${BEXT_PACKAGE_COMPONENT_MANIFEST}.tmp"
   "${BEXT_PACKAGE_COMPONENT_MANIFEST}" ONLY_IF_DIFFERENT)
 file(REMOVE "${BEXT_PACKAGE_COMPONENT_MANIFEST}.tmp")

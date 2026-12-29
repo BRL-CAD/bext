@@ -1,0 +1,22 @@
+# Windows optional dependency consumers
+
+After an everything build with OCCT, OpenQMC, Togl and QuadriFlow snapshots
+present, configure these consumers from the same initialized compiler shell:
+
+```powershell
+./bext-cmake.ps1 -S tests/optional -B build/optional-consumers -G Ninja "-DSTAGED_PREFIX=$PWD/build/everything/Release/install"
+./bext-cmake.ps1 --build build/optional-consumers
+./bext-cmake.ps1 --build build/optional-consumers --target test
+```
+
+Use an absolute `STAGED_PREFIX`, keep its `bin` directory on `PATH`, and pass
+the same compiler options used for the dependency build. MinGW uses the
+MSYS2 UCRT64 shell and `bext-cmake.sh`. OCCT must have been configured with
+`OCCT_BUILD_TEST_TOOLKITS=ON`.
+Set `BEXT_OPTIONAL_COMPONENTS` to a subset of `OCCT;OPENQMC;TOGL;QUADRIFLOW`
+to validate individual components.
+
+The consumers check OCCT solid construction and BRep serialization, OpenQMC
+sampling and domain branching, Togl package loading and OpenGL drawing and
+context sharing, and the installed QuadriFlow C/C++ APIs using its upstream
+consumer tests. Togl requires a working Windows OpenGL implementation.

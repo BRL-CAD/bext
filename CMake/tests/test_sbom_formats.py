@@ -40,7 +40,7 @@ def source_inventory():
         'packages': packages,
         'hasExtractedLicensingInfos': [
             {'licenseId': 'LicenseRef-Custom', 'name': 'Custom "license"',
-             'extractedText': 'Custom license; preserve \\ and " and\nnewlines.'}],
+             'extractedText': 'Custom license; preserve \\ and " and\nnewlines.\fNext page.\b'}],
         'relationships': [
             {'spdxElementId': 'SPDXRef-DOCUMENT', 'relationshipType': 'DESCRIBES',
              'relatedSpdxElement': 'SPDXRef-' + name}
@@ -88,6 +88,22 @@ class SbomFormatTests(unittest.TestCase):
         dependency = next(item for item in bom['dependencies']
                           if item['ref'] == 'SPDXRef-parent')
         self.assertEqual(dependency['dependsOn'], [])
+
+    def test_json_control_characters_roundtrip(self):
+        text = ''.join(chr(code) for code in range(1, 32)) + ' Quotes " slash \\ café'
+        output = self.directory / 'escaped.json'
+        codes = ' '.join(str(code) for code in range(1, 32))
+        self.script.write_text(
+            'cmake_minimum_required(VERSION 3.26)\n'
+            f'include("{(MODULE / "BextSbomJson.cmake").as_posix()}")\n'
+            f'string(ASCII {codes} text)\n'
+            'string(APPEND text [==[ Quotes " slash \\ café]==])\n'
+            '_bext_json_string(escaped "${text}")\n'
+            f'file(WRITE "{output.as_posix()}" "${{escaped}}")\n', encoding='utf-8')
+        result = subprocess.run(['cmake', '-P', str(self.script)], text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(output.read_text(encoding='utf-8')), text)
 
     def test_structured_membership_survives_both_formats_and_detects_drift(self):
         package = self.inventory['packages'][0]

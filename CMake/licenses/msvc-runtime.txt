@@ -1,0 +1,16 @@
+Microsoft Visual C++ runtime redistributables
+
+The runtime DLLs remain Microsoft software and retain their original license
+terms. This file records their licensing references; it grants no rights.
+
+Runtime license terms, as linked by the Microsoft redistributable installer:
+https://aka.ms/VCRedistLicense
+
+Microsoft redistribution guidance and links to the applicable SDK license
+terms and distributable-code lists:
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+
+The runtime package version is read from the DLL version resource. Its SBOM
+license declaration is NOASSERTION because these terms are referenced rather
+than replaced with an SPDX license expression. When available, the installed
+SDK's Redist.txt notice accompanies this reference.

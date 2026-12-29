@@ -10,6 +10,7 @@ set(file_list "${BEXT_PACKAGE_ARCHIVE}.files")
 file(REMOVE "${BEXT_PACKAGE_ARCHIVE}" "${BEXT_PACKAGE_ARCHIVE}.tmp" "${file_list}")
 set(contents bext-install-manifest.json bext-noinstall-manifest.json
   bext-install-exclude-manifest.json bext-component-manifest.json
+  bext-build-component-manifest.json
   bext-package-component-manifest.json bext-content-stamp bext.spdx.json bext.cdx.json
   bext.build.spdx.json bext.build.cdx.json
   bext.build.conan.spdx.json bext.build.conan.cdx.json

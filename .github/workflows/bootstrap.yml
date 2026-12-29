@@ -72,4 +72,7 @@ jobs:
           platform=$(printf '%s' "$(uname -s)-$(uname -m)" | tr '[:upper:]/' '[:lower:]-')
           export PATH="$PWD/out/bootstrap-tools/cmake-$version-$platform/bin:$PATH"
           build/noinstall/python/python.exe CMake/tests/test_bootstrap.py
+          build/noinstall/python/python.exe CMake/tests/test_source_fingerprints.py
+          build/noinstall/python/python.exe CMake/tests/test_windows_runtime.py
+          build/noinstall/python/python.exe CMake/tests/test_sbom_formats.py
           build/noinstall/bin/ninja.exe --version

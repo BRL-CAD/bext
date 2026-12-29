@@ -14,7 +14,7 @@ file(WRITE "${prefix}/noinstall/unrecorded" "unrecorded")
 set(evidence_files
   bext-install-manifest.json bext-noinstall-manifest.json
   bext-install-exclude-manifest.json bext-content-stamp bext.spdx.json
-  bext.cdx.json bext-component-manifest.json bext-package-component-manifest.json
+  bext.cdx.json bext-component-manifest.json bext-build-component-manifest.json bext-package-component-manifest.json
   bext-vex-evidence.json bext-vex-report.json bext.build.spdx.json
   bext.build.cdx.json bext.build.conan.spdx.json bext.build.conan.cdx.json
   bext.build.conan.spdx.coverage.json bext.build.conan.cdx.coverage.json
@@ -104,6 +104,24 @@ package(false TRUE)
 read_archive(members)
 bext_test_require_contains("${members}" "install/owned\n" "Recorded install output")
 bext_test_require_not_contains("${members}" "install/unrecorded" "Unrecorded install output")
+
+# A reusable dependency archive must retain build inputs even though BRL-CAD
+# excludes them when it installs its runtime product.
+file(MAKE_DIRECTORY "${prefix}/install/bin" "${prefix}/install/include")
+file(WRITE "${prefix}/install/bin/moc.exe" "Qt build tool")
+file(WRITE "${prefix}/install/include/dependency.h" "header")
+file(WRITE "${prefix}/noinstall/bin/win_bison.exe" "parser generator")
+file(WRITE "${prefix}/bext-install-manifest.json"
+  "{\"files\":[\"owned\",\"bin/moc.exe\",\"include/dependency.h\"]}")
+file(WRITE "${prefix}/bext-noinstall-manifest.json"
+  "{\"files\":[\"${tool_relative}\",\"tracked\",\"bin/win_bison.exe\"]}")
+file(WRITE "${prefix}/bext-install-exclude-manifest.json"
+  "{\"files\":[\"bin/moc.exe\",\"include/dependency.h\"]}")
+package(false TRUE)
+read_archive(members)
+foreach(path install/bin/moc.exe install/include/dependency.h noinstall/bin/win_bison.exe)
+  bext_test_require_contains("${members}" "${path}\n" "Build-support dependency archive")
+endforeach()
 
 function(write_manifest tree)
   set(paths ${ARGN})

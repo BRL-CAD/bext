@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.26)
+
+foreach(field BEXT_BINARY_ROOT BEXT_MANIFEST BEXT_INSTALL_EXCLUDE_MANIFEST
+    BEXT_COMPONENT_MANIFEST BEXT_SBOM)
+  if(NOT DEFINED ${field} OR "${${field}}" STREQUAL "")
+    message(FATAL_ERROR "${field} is required")
+  endif()
+endforeach()
+
+file(READ "${BEXT_BINARY_ROOT}/CMakeFiles/bext-install-fingerprints.txt" installed_content)
+file(READ "${BEXT_BINARY_ROOT}/CMakeFiles/bext-noinstall-fingerprints.txt" noinstall_content)
+file(SHA256 "${BEXT_MANIFEST}" manifest_digest)
+file(SHA256 "${BEXT_INSTALL_EXCLUDE_MANIFEST}" install_exclude_manifest_digest)
+file(SHA256 "${BEXT_COMPONENT_MANIFEST}" component_manifest_digest)
+file(SHA256 "${BEXT_SBOM}" sbom_digest)
+set(package_content "")
+foreach(field BEXT_NOINSTALL_MANIFEST BEXT_PACKAGE_COMPONENT_MANIFEST)
+  if(DEFINED ${field} AND NOT "${${field}}" STREQUAL "")
+    file(SHA256 "${${field}}" digest)
+    string(APPEND package_content "${field} ${digest}\n")
+  endif()
+endforeach()
+string(SHA256 content_digest
+  "${installed_content}${noinstall_content}M ${manifest_digest}\nX ${install_exclude_manifest_digest}\nC ${component_manifest_digest}\nS ${sbom_digest}\n${package_content}")
+set(content_stamp "${BEXT_BINARY_ROOT}/bext-content-stamp")
+file(WRITE "${content_stamp}.tmp" "${content_digest}\n")
+file(COPY_FILE "${content_stamp}.tmp" "${content_stamp}" ONLY_IF_DIFFERENT)
+file(REMOVE "${content_stamp}.tmp")

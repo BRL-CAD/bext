@@ -21,7 +21,7 @@ int main(int argc, const char **argv)
     }
     HINSTANCE linst = LoadLibrary(TEXT(argv[1]));
     if (linst == NULL) {
-	printf("LoadLibrary of %s failed\n", argv[1]);
+	printf("LoadLibrary of %s failed (Windows error %lu)\n", argv[1], GetLastError());
 	return 1;
     }
     BOOL flr = FreeLibrary(linst);

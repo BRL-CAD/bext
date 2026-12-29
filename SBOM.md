@@ -87,8 +87,13 @@ source inventories. A dependency may avoid producing optional tools that the
 selected policy cannot retain. The `bext-package.build.*` inventories describe
 the complete reusable archive actually produced by that configuration.
 
-Configure policy choices with the build tree. For example, to prepare an SDK
-rather than a runtime-only downstream package:
+The reusable bext archive is a build-support bundle. It contains the tracked
+headers, libraries, build tools, and generator data needed to build BRL-CAD.
+This includes Bison and Qt's build tools. `noinstall/` is available to the build
+but is never a source of BRL-CAD runtime install rules.
+
+Configure policy choices for the downstream product with the build tree.
+For example, to redistribute a dependency SDK as that downstream product:
 
 ```sh
 cmake --preset auto -DBEXT_PACKAGE_PROFILE=SDK
@@ -120,6 +125,26 @@ The license setting is deliberately separate from the profile. Selecting
 `COMPLETE` does not override the default `REDISTRIBUTABLE` policy, and selecting
 `UNRESTRICTED` does not grant additional license rights or establish that a
 particular distribution is compliant.
+
+The downstream license policy does not remove build inputs from the reusable
+bext archive. BRL-CAD uses `bext-install-exclude-manifest.json` when creating
+its install rules and binary packages. Keep `RUNTIME` and `REDISTRIBUTABLE`
+for that boundary: development headers, Qt tools, and other build-only files
+remain usable during compilation but do not enter the installed product.
+
+Ownership and license inventories use separate views:
+
+* `bext-component-manifest.json` and `bext.build.*` describe the selected
+  downstream product.
+* `bext-build-component-manifest.json` describes all tracked `install/` inputs,
+  including headers and tools excluded from that product.
+* `bext-package-component-manifest.json` and `bext-package.build.*` describe
+  the reusable archive, combining those build inputs with tracked `noinstall/`
+  tools. Their inventories therefore include build-tool license records.
+
+Permitted GCC runtime libraries with the GCC Runtime Library Exception are retained.
+GPL alternatives in dual-licensed libraries and package-wide notices for
+unshipped tools must be distinguished from GPL-only delivered binaries.
 
 ### Package categories
 
