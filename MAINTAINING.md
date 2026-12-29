@@ -398,6 +398,15 @@ list; omit both arguments for an unpatched dependency.
 Uncommitted edits inside the source checkout do not change its recorded
 commit; use a fresh build when testing those edits too.
 
+Patch and known text input hashes normalize CRLF to LF, so a checkout or rebase
+that changes only text line endings preserves the compiled work. Existing
+raw-hash stamps migrate when they match the current text's LF or CRLF form.
+Binary inputs, including reference images, remain byte-exact. Use
+`bext_text_file_hash` for other text-based configuration signatures, such
+as Qt and Tk's. Binary artifact integrity hashes remain byte-exact.
+An interrupted reset is retried on the next configure. Cleanup failures stop
+configuration before a replacement source stamp is written.
+
 For a custom patch driver, still register every input with `PATCH_FILES`,
 including platform-specific and install-step patches, but omit
 `PATCH_COMMAND_VAR` and supply the custom `PATCH_COMMAND`. Itk demonstrates

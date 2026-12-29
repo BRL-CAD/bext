@@ -173,7 +173,7 @@ if (ENABLE_QT)
     if (NOT EXISTS "${QT_EXTRA_PATCH}")
       message(FATAL_ERROR "Additional Qt patch does not exist: ${QT_EXTRA_PATCH}")
     endif ()
-    file(SHA256 "${QT_EXTRA_PATCH}" qt_patch_hash)
+    bext_text_file_hash(qt_patch_hash "${QT_EXTRA_PATCH}")
     string(APPEND qt_patch_hash_input "${QT_EXTRA_PATCH}:${qt_patch_hash}\n")
   endforeach()
   set(QT_TRACKED_PATCH_FILES
@@ -184,7 +184,7 @@ if (ENABLE_QT)
     INPUT_FILES "${CMAKE_CURRENT_LIST_FILE}")
   # A source refresh clears this directory; create caches after it completes.
   bext_qt_dependency_cache("${QT_CODEC_CACHE_FILE}")
-  file(SHA256 "${QT_CODEC_CACHE_FILE}" qt_codec_cache_hash)
+  bext_text_file_hash(qt_codec_cache_hash "${QT_CODEC_CACHE_FILE}")
   bext_patch_command(QT_PATCH_COMMAND ${QT_EXTRA_PATCHES})
   bext_patch_command(QTSVG_PATCH_COMMAND
     "${CMAKE_CURRENT_SOURCE_DIR}/qtsvg.patch")
@@ -193,12 +193,12 @@ if (ENABLE_QT)
   # Make ExternalProject's configure rule sensitive to both the selected
   # profile and this wrapper script.  The script's own signature then clears
   # Qt's generated build tree before reconfiguring.
-  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/qt_config.cmake.in"
-    qt_config_template_hash)
+  bext_text_file_hash(qt_config_template_hash
+    "${CMAKE_CURRENT_SOURCE_DIR}/qt_config.cmake.in")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake")
-  file(SHA256 "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake"
-    qt_runtime_script_hash)
+  bext_text_file_hash(qt_runtime_script_hash
+    "${CMAKE_CURRENT_SOURCE_DIR}/qt_runtime.cmake")
   string(SHA256 QT_CONFIG_SIGNATURE
     "${QT_PATCH_SIGNATURE}|${QT_XMIN_ENABLED}|${QT_XMIN_ROOT}|${QT_XMIN_DIR}|${qt_config_template_hash}|${qt_runtime_script_hash}|${qt_codec_cache_hash}|${CMAKE_BUILD_TYPE}")
 

@@ -226,6 +226,19 @@ function(bext_install_modification_notice destination)
   file(WRITE "${destination}" "${notice}")
 endfunction()
 
+function(bext_text_file_hash output path)
+  file(READ "${path}" contents)
+  string(REPLACE "\r\n" "\n" contents "${contents}")
+  string(SHA256 hash "${contents}")
+  set(${output} "${hash}" PARENT_SCOPE)
+  # The optional second output allows raw CRLF stamps to migrate in place.
+  if (ARGC GREATER 2)
+    string(REPLACE "\n" "\r\n" windows_contents "${contents}")
+    string(SHA256 windows_hash "${windows_contents}")
+    set(${ARGV2} "${windows_hash}" PARENT_SCOPE)
+  endif ()
+endfunction()
+
 function(git_submodule_init path checkfile)
   cmake_parse_arguments(GSI "" "PATCH_COMMAND_VAR" "PATCH_FILES;INPUT_FILES" ${ARGN})
   if (GSI_UNPARSED_ARGUMENTS)
@@ -237,6 +250,7 @@ function(git_submodule_init path checkfile)
 
   string(REGEX REPLACE "[^A-Za-z0-9_+.-]" "_" stamp_name "${path}")
   set(sha1_stamp "${CMAKE_CURRENT_BINARY_DIR}/build_sha1_${stamp_name}.txt")
+  set(reset_pending "${CMAKE_CURRENT_BINARY_DIR}.${stamp_name}.reset-pending")
   if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${path}/${checkfile}")
     bext_git_submodule_update("${CMAKE_CURRENT_SOURCE_DIR}" -- "${path}")
     if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${path}/${checkfile}")
@@ -257,6 +271,10 @@ function(git_submodule_init path checkfile)
     message(FATAL_ERROR "Unable to read the Git revision for ${path}: ${source_revision_error}")
   endif ()
 
+  set(BUILD_SOURCE_STATE)
+  if (EXISTS "${sha1_stamp}")
+    file(READ "${sha1_stamp}" BUILD_SOURCE_STATE)
+  endif ()
   set(normalized_patch_files)
   foreach(input_kind IN ITEMS PATCH_FILES INPUT_FILES)
     foreach(input_file IN LISTS GSI_${input_kind})
@@ -265,7 +283,21 @@ function(git_submodule_init path checkfile)
         message(FATAL_ERROR "Source input file does not exist: ${input_file}")
       endif ()
       set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${input_file}")
+      set_property(GLOBAL APPEND PROPERTY BEXT_SOURCE_INPUT_FILES "${input_file}")
       file(SHA256 "${input_file}" input_sha256)
+      # Git can rewrite text line endings during checkout without changing the
+      # build inputs. Reference images and other binary inputs stay byte-exact.
+      if (input_kind STREQUAL "PATCH_FILES" OR
+          input_file MATCHES "\\.(cmake|in|c|cc|cpp|cxx|h|hh|hpp|hxx|py|ps1|sh|txt|uuid)$")
+        bext_text_file_hash(text_sha256 "${input_file}" windows_sha256)
+        # Accept existing raw-hash stamps only when their bytes match one of
+        # the current text's LF/CRLF forms, then migrate to the canonical hash.
+        foreach(legacy_sha256 IN ITEMS "${input_sha256}" "${windows_sha256}")
+          string(REPLACE "\n${input_file}:${legacy_sha256}"
+            "\n${input_file}:${text_sha256}" BUILD_SOURCE_STATE "${BUILD_SOURCE_STATE}")
+        endforeach()
+        set(input_sha256 "${text_sha256}")
+      endif ()
       string(APPEND SOURCE_STATE "\n${input_file}:${input_sha256}")
       if (input_kind STREQUAL "PATCH_FILES")
         list(APPEND normalized_patch_files "${input_file}")
@@ -278,18 +310,25 @@ function(git_submodule_init path checkfile)
       ${normalized_patch_files})
   endif ()
 
-  if (EXISTS "${sha1_stamp}")
-    file(READ "${sha1_stamp}" BUILD_SOURCE_STATE)
-    if (NOT "${BUILD_SOURCE_STATE}" STREQUAL "${SOURCE_STATE}")
-      message("Outdated source stamp found for ${path}: resetting build directory ${CMAKE_CURRENT_BINARY_DIR}")
-      execute_process(
-        COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_CURRENT_BINARY_DIR}
-        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/..
-      )
-      file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+  if (EXISTS "${reset_pending}" OR
+      (EXISTS "${sha1_stamp}" AND NOT "${BUILD_SOURCE_STATE}" STREQUAL "${SOURCE_STATE}"))
+    message("Outdated or interrupted source state for ${path}: resetting build directory ${CMAKE_CURRENT_BINARY_DIR}")
+    # Keep the marker outside the directory being removed so interruption
+    # cannot make a partially deleted cache look current on the next configure.
+    file(WRITE "${reset_pending}" "${SOURCE_STATE}")
+    execute_process(
+      COMMAND ${CMAKE_COMMAND} -E rm -rf ${CMAKE_CURRENT_BINARY_DIR}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/..
+      RESULT_VARIABLE reset_result
+      ERROR_VARIABLE reset_error
+    )
+    if (NOT reset_result STREQUAL "0")
+      message(FATAL_ERROR "Cannot reset ${CMAKE_CURRENT_BINARY_DIR}: ${reset_error}")
     endif ()
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
   endif ()
   file(WRITE "${sha1_stamp}" "${SOURCE_STATE}")
+  file(REMOVE "${reset_pending}")
   set_property(DIRECTORY APPEND PROPERTY BEXT_SOURCE_STATE_FILES "${sha1_stamp}")
 
   if (GSI_PATCH_COMMAND_VAR)
