@@ -1,10 +1,10 @@
 diff -Naur a/README.brlcad b/README.brlcad
 --- a/README.brlcad
 +++ b/README.brlcad
-@@ -55,6 +55,9 @@
-   cleanup used an uninitialized view.
- * `togl_resize.patch`: swap once after a resize on X11.  GLX may keep drawing
-   at the old size until then, which lost part of the next frame.
+@@ -56,6 +56,9 @@
+ * `togl_resize.patch`: swap once after a resize on X11 and Windows.  OpenGL
+   may keep drawing at the old size until then, which lost some or all of
+   the next frame.
 +* `togl_host.patch`: more of the C API, so that a host needs no platform code
 +  of its own: `Togl3d_Create`, `_ReadPixels` (the frame on screen, from the
 +  window on X11) and `_NeedsRedraw`.
@@ -61,7 +61,7 @@ diff -Naur a/togl.c b/togl.c
              Togl_ObjWidget, (ClientData) togl, ToglCmdDeletedProc);
  
      /* 
-@@ -4341,11 +4358,49 @@
+@@ -4343,11 +4360,49 @@
   */
  
  Togl *
@@ -114,7 +114,7 @@ diff -Naur a/togl.c b/togl.c
              || info.objProc != Togl_ObjWidget)
          return NULL;
      return (Togl *) info.objClientData;
-@@ -4389,6 +4444,100 @@
+@@ -4391,6 +4446,100 @@
  Togl3d_TkWindow(const Togl *togl)
  {
      return togl ? togl->TkWin : NULL;
