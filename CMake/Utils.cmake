@@ -122,6 +122,17 @@ endmacro(TargetInstallDeps root)
 # amount of source code if it isn't needed.  Define a convenience function
 # to use in the project to populate the submodule checkouts if needed.
 ###############################################################################
+# ExternalProject writes this value into a quoted CMake script. Normalize
+# native separators even when Eigen3_DIR came from the command line.
+function(bext_eigen_config_dir output_var)
+  if (EIGEN_BUNDLED)
+    set(config_dir "${CMAKE_NOBUNDLE_INSTALL_PREFIX}/share/eigen3/cmake")
+  else ()
+    file(TO_CMAKE_PATH "${Eigen3_DIR}" config_dir)
+  endif ()
+  set(${output_var} "${config_dir}" PARENT_SCOPE)
+endfunction()
+
 function(bext_patch_command output_var)
   set(patch_command)
   foreach(patch_file IN LISTS ARGN)

@@ -1,0 +1,46 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -8,7 +8,10 @@
+ add_library(metriko INTERFACE)
+ target_compile_features(metriko INTERFACE cxx_std_23)
+ target_link_libraries(metriko INTERFACE Eigen3::Eigen)
+-target_include_directories(metriko INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
++include(GNUInstallDirs)
++target_include_directories(metriko INTERFACE
++    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
++    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+ if(MSVC)
+     target_compile_options(metriko INTERFACE /bigobj /utf-8 /Zc:preprocessor)
+     target_compile_definitions(metriko INTERFACE NOMINMAX)
+@@ -33,3 +36,15 @@
+         add_subdirectory(test)
+     endif()
+ endif()
++
++include(CMakePackageConfigHelpers)
++install(TARGETS metriko EXPORT MetrikoTargets)
++install(DIRECTORY include/metriko DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
++install(DIRECTORY example/nurbs/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/metriko/nurbs"
++    FILES_MATCHING PATTERN "*.h")
++set(metriko_config_dir "${CMAKE_INSTALL_LIBDIR}/cmake/Metriko")
++install(EXPORT MetrikoTargets NAMESPACE Metriko:: DESTINATION "${metriko_config_dir}")
++configure_package_config_file(cmake/MetrikoConfig.cmake.in
++    "${CMAKE_CURRENT_BINARY_DIR}/MetrikoConfig.cmake"
++    INSTALL_DESTINATION "${metriko_config_dir}")
++install(FILES "${CMAKE_CURRENT_BINARY_DIR}/MetrikoConfig.cmake" DESTINATION "${metriko_config_dir}")
+--- /dev/null
++++ b/cmake/MetrikoConfig.cmake.in
+@@ -0,0 +1,13 @@
++@PACKAGE_INIT@
++include(CMakeFindDependencyMacro)
++if(NOT TARGET Eigen3::Eigen)
++    find_dependency(Eigen3 CONFIG)
++endif()
++if(@SUITESPARSE@)
++    find_dependency(CHOLMOD CONFIG)
++endif()
++if(@ENABLE_OPENMP@)
++    find_dependency(OpenMP COMPONENTS CXX)
++endif()
++include("${CMAKE_CURRENT_LIST_DIR}/MetrikoTargets.cmake")
++check_required_components(Metriko)

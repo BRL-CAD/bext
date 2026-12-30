@@ -64,6 +64,7 @@ can be applied without the later art rendering enhancements.
 | `lz4` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/lz4) |
 | `m4` | `USE_OSPRAY` | `noinstall` | `bison`, `flex`, `patch` | [repository](https://github.com/BRL-CAD/m4.git) |
 | `manifold` | `USE_BRLCAD` | `install` | `patch`, `clipper2` | [repository](https://github.com/BRL-CAD/manifold.git) |
+| `metriko` | `USE_BRLCAD` | `noinstall` | `eigen`, `patch` | [repository](https://github.com/BRL-CAD/metriko.git) |
 | `minizip-ng` | `USE_APPLESEED`, `USE_BRLCAD` | `install` | `patch`, `zlib`, `zstd` | [repository](https://github.com/BRL-CAD/minizip-ng) |
 | `mmesh` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/mmesh.git) |
 | `ncurses` | `USE_OSPRAY` | `install` | `patch` | [repository](https://github.com/BRL-CAD/ncurses) |
@@ -94,7 +95,7 @@ can be applied without the later art rendering enhancements.
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
 | `python` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
 | `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
-| `quadriflow` | `USE_BRLCAD` | `install` | `eigen` | [repository](https://github.com/starseeker/quadriflow.git) |
+| `quadriflow` | `USE_BRLCAD` | `install` | `eigen` | [repository](https://github.com/BRL-CAD/QuadriFlow.git) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |
 | `regex` | `USE_BRLCAD` | `install` | `patch` | [repository](https://github.com/BRL-CAD/regex) |
 | `rkcommon` | `USE_OSPRAY` | `install` | `onetbb`, `patch` | [repository](https://github.com/BRL-CAD/rkcommon) |

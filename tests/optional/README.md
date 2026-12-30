@@ -14,7 +14,9 @@ the same compiler options used for the dependency build. MinGW uses the
 MSYS2 UCRT64 shell and `bext-cmake.sh`. OCCT must have been configured with
 `OCCT_BUILD_TEST_TOOLKITS=ON`.
 To validate individual components, set `BEXT_OPTIONAL_COMPONENTS` to a subset
-of `OCCT;OPENQMC;TOGL;QUADRIFLOW;KIGUMI`. The Kigumi consumer is opt-in.
+of `OCCT;OPENQMC;TOGL;QUADRIFLOW;KIGUMI;METRIKO`. Kigumi and Metriko are opt-in.
+Use `-DBEXT_OPTIONAL_COMPONENTS=METRIKO` after building `METRIKO_BLD-install`
+to remesh a box using the headers in the adjacent `noinstall` prefix.
 Use `-DBEXT_OPTIONAL_COMPONENTS=KIGUMI` with the install tree produced by
 `KIGUMI_BLD-install` to test a one-sided plate cut with the packaged headers.
 

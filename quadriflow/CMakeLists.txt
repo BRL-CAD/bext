@@ -1,13 +1,14 @@
 cad_enable(QUADRIFLOW "libbrep;librt")
-bext_local_source(QUADRIFLOW QuadriFlow https://github.com/starseeker/quadriflow.git e813668f90ddb5bd35b83722c6681b66dd166c67)
+bext_local_source(QUADRIFLOW QuadriFlow https://github.com/BRL-CAD/QuadriFlow.git 393f8da239659ebc326de1085ead44ca98292a15)
 
 if (ENABLE_QUADRIFLOW)
+  if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/QuadriFlow/src/layout.cpp")
+    message(FATAL_ERROR "Use the brlcad branch of BRL-CAD/QuadriFlow in quadriflow/QuadriFlow")
+  endif ()
   RegisterDeps(QUADRIFLOW)
 
   # ExternalProject has its own cache. Use the same Eigen selected by bext.
-  if (EIGEN_BUNDLED)
-    set(Eigen3_DIR "${CMAKE_NOBUNDLE_INSTALL_PREFIX}/share/eigen3/cmake")
-  endif ()
+  bext_eigen_config_dir(Eigen3_DIR)
 
   ExternalProject_Add(QUADRIFLOW_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/QuadriFlow"

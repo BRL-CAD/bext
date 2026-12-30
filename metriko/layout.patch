@@ -1,0 +1,548 @@
+diff --git a/include/metriko/lib.h b/include/metriko/lib.h
+index 0d671d1..af742fc 100644
+--- a/include/metriko/lib.h
++++ b/include/metriko/lib.h
+@@ -1,14 +1,7 @@
+ #ifndef METRIKO_LIB_H
+ #define METRIKO_LIB_H
+ #include <expected>
+-#include "hmesh/hmesh.h"
+-#include "nvec/face_rosy_field.h"
+-#include "igm/parameterization.h"
+-#include "quantization/quantization.h"
+-#include "tmesh/emesh.h"
+-#include "tmesh/emesh_validate.h"
+-#include "metriko/tutte/tutte_cutting.h"
+-#include "metriko/tutte/tutte_params.h"
++#include "layout.h"
+ #include "metriko/tutte/tutte_slim.h"
+ #include "metriko/qex/sanitization.h"
+ #include "metriko/qex/gen_q_vert.h"
+@@ -48,63 +41,8 @@ inline RemeshStage compute_quadrangulation_impl(
+     const bool calign = false,
+     const bool refine = true
+ ) {
+-    METRIKO_CHECK(V.cols() == 3 && V.rows() > 0 && V.allFinite(), "invalid input vertices");
+-    const double unit = grid_unit(V, scale);
+-    METRIKO_CHECK(unit > 0 && std::isfinite(unit), "invalid mesh extent or grid scale");
+-    auto hm   = std::make_unique<Hmesh>(MatXd(V / unit), F);
+-    METRIKO_CHECK(hm->nL == 0, "remeshing requires a closed mesh");
+-    auto rawf = FaceRosyField(*hm, 4, calign? FieldType::CurvatureAligned : FieldType::Smoothest);
+-    auto seam = compute_seam(rawf);
+-    auto cutm = compute_cut_mesh(*hm, seam);
+-    auto cmbf = compute_combbed_field(rawf, seam);
+-    auto extf = compute_extrinsic_field(*cmbf, 4);
+-
+-    auto rp = RosyParameterization(*hm, *cutm, extf, cmbf->singular, cmbf->matching, seam, 4, scale);
+-    rp.localInjectivity = true;
+-    rp.setup();
+-    rp.integ();
+-
+-    hm->cfn = VecXc(hm->nF * 3);
+-    for (const Face f: hm->faces) {
+-        hm->cfn(f.id * 3 + 0) = complex{rp.cfn(f.id, 0), rp.cfn(f.id, 1)};
+-        hm->cfn(f.id * 3 + 1) = complex{rp.cfn(f.id, 4), rp.cfn(f.id, 5)};
+-        hm->cfn(f.id * 3 + 2) = complex{rp.cfn(f.id, 8), rp.cfn(f.id, 9)};
+-    }
+-
+-    auto mg = std::make_unique<Mgrph>(*hm, cmbf->matching, cmbf->singular);
+-    auto tm = std::make_unique<Emesh>(*mg);
+-    auto X  = compute_quantization(*tm, *mg);
+-    validate_quantization(*tm, X);
+-    tm->set_x(X);
+-
+-    for (int i = 0; i < 100; ++i) {
+-        for (Ehalf th0 : tm->thalfs) {
+-            if (th0.id == -1 || th0.x != 0) continue;
+-            const auto& th1 = th0.twin();
+-            if (th0.tquad().thids(th0.side()).size() == 1) continue;
+-            if (th1.tquad().thids(th1.side()).size() == 1) continue;
+-            tm->collapse_thalf(th0.id);
+-        }
+-
+-        for (const auto& [tqid, _] : tm->live_tquads())
+-            if (Tqaux a; tm->collapse_tquad_prepare(tqid, a)) tm->collapse_tquad_execute(a);
+-
+-        if (rg::none_of(tm->thalfs, [](const Ehalf& th) { return th.id != -1 && th.x == 0; })) break;
+-    }
+-    validate_collapse_done(*tm);
+-
+-    tm->collapse_tedge_snap(false);
+-    tm->collapse_tedge_snap(true);
+-    for (const auto& [teid, _] : tm->live_tedges()) { tm->collapse_tedge_snap_dedup(teid); }
+-
+-    repair_crossing_tedges(*tm);
+-
+-    ///--- cut the original mesh along the collapsed t-mesh ---///
+-    vec<bool> seam1;
+-    VecXi matching1;
+-    VecXi singular1;
+-    vec<HalfData> hdata;
+-    auto hm_emb = compute_embedding_cut_hmesh(*hm, *tm, seam, cmbf->matching, cmbf->singular, seam1, matching1, singular1, hdata);
++    auto [hm, mg, tm, singular, hm_emb, seam1, matching1, singular1, hdata, unit] =
++        detail::embed_layout(V, F, scale, calign);
+     auto hm_cut = compute_cut_mesh(*hm_emb, seam1);
+ 
+     MatXd uv_ebd = compute_tutte_parameterization(*hm_emb, *tm, seam1, hdata);
+@@ -131,7 +69,7 @@ inline RemeshStage compute_quadrangulation_impl(
+     auto q_edges = qex::generate_q_edge(*hm_emb, matching1, q_ports);
+     auto q_faces = qex::generate_q_faces(q_ports, q_edges);
+     auto [q_pos, q_idx] = extract_quad_mesh(*hm, q_faces, refine);
+-    auto q_val = label_quad_patches(*tm, cmbf->singular, q_faces, q_idx);
++    auto q_val = label_quad_patches(*tm, singular, q_faces, q_idx);
+     q_pos *= unit;
+ 
+     return {
+diff --git a/include/metriko/tmesh/emesh_collapse_th.ipp b/include/metriko/tmesh/emesh_collapse_th.ipp
+index 32cb3dc..278d74e 100644
+--- a/include/metriko/tmesh/emesh_collapse_th.ipp
++++ b/include/metriko/tmesh/emesh_collapse_th.ipp
+@@ -18,6 +18,11 @@ inline void Emesh::collapse_thalf(int thid) {
+     auto  it_twn = rg::find(tq_twn.data, th_twn.id, &Edata::thid);
+     auto  it_prv = circular_prev(tq_crr.data, it_crr);
+     auto  it_nxt = circular_next(tq_crr.data, it_crr);
++    // Only an end segment has a unique corner to collapse. Defer
++    // interior segments until their neighbors have been processed.
++    // Erasing both uses from the same chart would invalidate it_twn.
++    if (th_crr.tqid == th_twn.tqid ||
++        (it_crr->side == it_prv->side && it_crr->side == it_nxt->side)) return;
+     auto& th_prv = thalfs[it_prv->thid];
+     auto& th_nxt = thalfs[it_nxt->thid];
+     auto& te_crr = tedges[th_crr.teid];
+@@ -25,7 +30,6 @@ inline void Emesh::collapse_thalf(int thid) {
+     auto& te_nxt = tedges[th_nxt.teid];
+ 
+     METRIKO_CHECK(it_crr->side == it_prv->side || it_crr->side == it_nxt->side, "collapse thalf error");
+-    METRIKO_CHECK(it_crr->side != it_prv->side || it_crr->side != it_nxt->side, "collapse thalf error");
+ 
+     if      (n_adj_tqs(th_crr.id) == 2 && !is_fixed(th_crr.nid_fr())) { te_prv.insert_locs(te_crr.nids); }
+     else if (n_adj_tqs(th_twn.id) == 2 && !is_fixed(th_crr.nid_to())) { te_nxt.insert_locs(te_crr.nids); }
+diff --git a/include/metriko/tmesh/emesh_collapse_tq_execute.ipp b/include/metriko/tmesh/emesh_collapse_tq_execute.ipp
+index c72fd3f..fdfa3c0 100644
+--- a/include/metriko/tmesh/emesh_collapse_tq_execute.ipp
++++ b/include/metriko/tmesh/emesh_collapse_tq_execute.ipp
+@@ -12,9 +12,6 @@
+ namespace metriko {
+ 
+ inline void Emesh::collapse_tquad_execute(Tqaux& aux) {
+-    const auto& th_l = thalfs[aux.thid_l];
+-    const auto& th_r = thalfs[aux.thid_r];
+-
+     auto lateral_run = [&](int fr, int to) -> vec<int> {
+         for (auto [a, b]: {std::pair{fr, to}, std::pair{to, fr}}) {
+         for (auto* s: { &aux.thids_t, &aux.thids_b }) {
+@@ -163,6 +160,10 @@ inline void Emesh::collapse_tquad_execute(Tqaux& aux) {
+     };
+ 
+     auto on_line = [&](int nid) { return rg::any_of(aux.pts, [&](auto& p) { return p.nid == nid; }); };
++    // Building the merged line above can reallocate thalfs.
++    const auto& th_l = thalfs[aux.thid_l];
++    const auto& th_r = thalfs[aux.thid_r];
++
+     auto keep_of = [&](const Ehalf& th) {
+         if (n_adj_tqs(th.id)   == 4 && !on_line(th.nid_fr())) return true;
+         if (n_adj_tqs(th.twid) == 4 && !on_line(th.nid_to())) return true;
+diff --git a/include/metriko/tutte/tutte_params.h b/include/metriko/tutte/tutte_params.h
+index 80c748d..e612acb 100644
+--- a/include/metriko/tutte/tutte_params.h
++++ b/include/metriko/tutte/tutte_params.h
+@@ -11,6 +11,7 @@
+ #include <numeric>
+ #include <unordered_set>
+ #include "tutte.h"
++#include "metriko/patch.h"
+ #include "metriko/tmesh/emesh.h"
+ 
+ namespace metriko {
+@@ -35,7 +36,7 @@ inline SprsD boundary_snap_laplacian(const Hmesh &mesh) {
+     return S;
+ }
+ 
+-inline SprsD embedding_tutte_for_tquad(
++inline std::pair<Patch, vec<int>> tutte_chart(
+     const int tqid,
+     const vec<HalfData>& data,
+     const Hmesh& hm, // the sub hm
+@@ -122,19 +123,29 @@ inline SprsD embedding_tutte_for_tquad(
+ 
+     Eigen::SparseLU<SprsD> lu;
+     lu.compute(boundary_snap_laplacian(Hmesh(V, F, true)));
++    METRIKO_CHECK(lu.info() == Eigen::Success, "singular Tutte system in patch {}", tqid);
+     MatXd uv = lu.solve(UV);
++    METRIKO_CHECK(uv.allFinite(), "nonfinite Tutte map in patch {}", tqid);
++    // The Dirichlet rows are prescribed exactly. Sparse elimination can
++    // shift them just outside a thin boundary triangle at a T-junction.
++    for (const auto& it : tq_rg) {
++        const int row = reps[it.half.next().crnr().id];
++        uv.row(row) = UV.row(row);
++    }
++    return {Patch{tqid, std::move(V), std::move(uv), std::move(F), {}}, std::move(fids)};
++}
+ 
++inline SprsD embedding_tutte_for_tquad(int tqid, const vec<HalfData>& data, const Hmesh& hm, const Emesh& tm) {
++    const auto [patch, faces] = tutte_chart(tqid, data, hm, tm);
+     SprsD uv_all(hm.nC, 2);
+-    vec<TripD> T;
+-    for (Face f: hm.faces) {
+-        if (!visit[f.id]) continue;
+-        for (Half h: f.adjHalfs()) {
+-            Row2d r = uv.row(reps[h.crnr().id]);
+-            T.emplace_back(h.crnr().id, 0, r.x());
+-            T.emplace_back(h.crnr().id, 1, r.y());
++    vec<TripD> entries;
++    for (int i = 0; i < patch.idx.rows(); ++i) {
++        for (int j = 0; j < 3; ++j) {
++            for (int d = 0; d < 2; ++d)
++                entries.emplace_back(3 * faces[i] + j, d, patch.uv(patch.idx(i, j), d));
+         }
+     }
+-    uv_all.setFromTriplets(T.begin(), T.end());
++    uv_all.setFromTriplets(entries.begin(), entries.end());
+     return uv_all;
+ }
+ 
+diff --git a/test/test_remesh.cpp b/test/test_remesh.cpp
+index bd31a73..0473946 100644
+--- a/test/test_remesh.cpp
++++ b/test/test_remesh.cpp
+@@ -24,12 +24,41 @@ static bool closed_quads(const MatXd& V, const MatXi& Q, int euler) {
+     return V.rows() - Q.rows() == euler; // closed quad meshes have E = 2F
+ }
+ 
++// Two charts sharing a three-segment side. The middle interval is zero
++// on both uses. It has no corner to collapse, so a closed strip must
++// supply one unit and maintain equal totals on each pair of sides.
++static int test_intervals(const Hmesh& hm) {
++    Emesh tm(hm);
++    tm.tquads = {{0, {{0,0},{2,0},{4,0},{6,1},{8,2},{10,3}}},
++                 {1, {{5,0},{3,0},{1,0},{11,1},{9,2},{7,3}}}};
++    VecXd x(6);
++    x << 1,0,1,1,2,1;
++    for (int i=0; i<x.size(); ++i) {
++        const int h = 2*i;
++        tm.tedges.push_back({i, {i, (i+1)%6}});
++        tm.thalfs.emplace_back(&tm,h,h+1,i,0,true,false,false,x[i],1.);
++        tm.thalfs.emplace_back(&tm,h+1,h,i,1,false,false,false,x[i],1.);
++    }
++    validate_quantization(tm,x);
++    tm.collapse_thalf(2);
++    CHECK(tm.thalfs[2].id == 2 && tm.thalfs[3].id == 3);
++    metriko::detail::IntervalBalancer balance(tm);
++    balance.protect(x,tm.thalfs[2]);
++    validate_quantization(tm,x);
++    CHECK(x.minCoeff() >= 1 && x[4] == 3);
++    const auto covered = x;
++    balance.protect(x,tm.thalfs[2]);
++    CHECK(x == covered);
++    return 0;
++}
++
+ static int test_box() {
+     MatXd V(8, 3);
+     V << 0,0,0, 2,0,0, 2,1,0, 0,1,0, 0,0,1, 2,0,1, 2,1,1, 0,1,1;
+     MatXi F(12, 3);
+     F << 0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4,
+          1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7;
++    CHECK(test_intervals(Hmesh(V,F)) == 0);
+     constexpr double scale = 0.05;
+     const auto result = compute_quadrangulation(V, F, scale);
+     if (!result) std::cerr << result.error() << '\n';
+--- /dev/null
++++ b/include/metriko/layout.h
+@@ -0,0 +1,178 @@
++// SPDX-License-Identifier: MPL-2.0
++#pragma once
++
++#include "hmesh/hmesh.h"
++#include "nvec/face_rosy_field.h"
++#include "igm/parameterization.h"
++#include "quantization/interval_balance.h"
++#include "tmesh/emesh.h"
++#include "tmesh/emesh_validate.h"
++#include "metriko/tutte/tutte_cutting.h"
++#include "metriko/tutte/tutte_params.h"
++
++namespace metriko {
++namespace detail {
++
++// Mesh handles in the graph and cut data refer to the owned meshes.
++struct EmbeddedLayout {
++    std::unique_ptr<Hmesh> hm;
++    std::unique_ptr<Mgrph> mg;
++    std::unique_ptr<Emesh> tm;
++    VecXi singular;
++    std::unique_ptr<Hmesh> hm_emb;
++    vec<bool> seam1;
++    VecXi matching1, singular1;
++    vec<HalfData> hdata;
++    double unit;
++};
++
++// Collapse changes several interdependent graphs. On a geometric
++// failure discard the partial result, then rebalance the original
++// intervals before starting again. The original graph owns stable IDs.
++inline std::unique_ptr<Emesh> collapse_layout(const Mgrph& mg, std::unique_ptr<Emesh> tm, VecXd x) {
++    constexpr int local_retries = 8;
++    std::optional<IntervalBalancer> balance;
++    for (int attempt = 0; ; ++attempt) {
++        tm->set_x(x);
++        if (x.minCoeff() >= 1) return tm;
++        std::set<int> blocked;
++        int region = -1;
++        auto remember = [&](const Ehalf& h) {
++            if (h.id >= 0 && h.x == 0 && h.teid < x.size() && x[h.teid] == 0)
++                blocked.insert(h.teid);
++        };
++        try {
++            // Each successful collapse removes an edge or a chart.
++            // Stop on a stalled pass instead of repeating the same work.
++            for (;;) {
++                bool progress = false;
++                for (const Ehalf h : tm->thalfs) {
++                    if (h.id < 0 || h.x != 0) continue;
++                    const auto& twin = h.twin();
++                    if (h.tquad().thids(h.side()).size() == 1 ||
++                        twin.tquad().thids(twin.side()).size() == 1) continue;
++                    region = h.tqid;
++                    remember(h);
++                    tm->collapse_thalf(h.id);
++                    progress |= tm->thalfs[h.id].id < 0;
++                    blocked.clear();
++                }
++                for (const auto& q : tm->live_tquads()) {
++                    Tqaux a;
++                    region = q.id;
++                    if (!tm->collapse_tquad_prepare(q.id, a)) continue;
++                    remember(tm->thalfs[a.thid_l]);
++                    remember(tm->thalfs[a.thid_r]);
++                    tm->collapse_tquad_execute(a);
++                    progress = true;
++                    blocked.clear();
++                }
++                region = -1;
++                if (rg::none_of(tm->thalfs, [](const Ehalf& h) { return h.id >= 0 && h.x == 0; })) {
++                    validate_collapse_done(*tm);
++                    return tm;
++                }
++                if (!progress) break;
++            }
++            for (const auto& h : tm->thalfs) remember(h);
++        } catch (const std::runtime_error& error) {
++            if (region < 0) throw;
++            std::println(stderr, "Metriko: retrying chart {} after {}", region, error.what());
++        }
++        tm = std::make_unique<Emesh>(mg);
++        // A failed edge can itself have been introduced by a previous
++        // collapse. In that case protect the original zero sides of its chart.
++        if (blocked.empty() && region >= 0) {
++            for (const auto& item : tm->tquads.at(region).data) {
++                const auto& h = tm->thalfs[item.thid];
++                if (x[h.teid] == 0) blocked.insert(h.teid);
++            }
++        }
++        if (!balance) balance.emplace(*tm);
++        const bool all = attempt >= local_retries || blocked.empty();
++        for (const auto& h : tm->thalfs) {
++            if (!h.cano || (!all && !blocked.contains(h.teid))) continue;
++            balance->protect(x,h);
++        }
++        METRIKO_CHECK(!all || x.minCoeff() >= 1, "incomplete positive interval cover");
++        validate_quantization(*tm, x);
++        METRIKO_CHECK(compute_validation(mg, *tm, x), "invalid rebalanced intervals");
++    }
++}
++
++inline EmbeddedLayout embed_layout(const MatXd& V, const MatXi& F, double scale, bool calign) {
++    METRIKO_CHECK(V.cols() == 3 && V.rows() > 0 && V.allFinite(), "invalid input vertices");
++    const double unit = grid_unit(V, scale);
++    METRIKO_CHECK(unit > 0 && std::isfinite(unit), "invalid mesh extent or grid scale");
++    auto hm   = std::make_unique<Hmesh>(MatXd(V / unit), F);
++    METRIKO_CHECK(hm->nL == 0, "remeshing requires a closed mesh");
++    auto rawf = FaceRosyField(*hm, 4, calign? FieldType::CurvatureAligned : FieldType::Smoothest);
++    auto seam = compute_seam(rawf);
++    auto cutm = compute_cut_mesh(*hm, seam);
++    auto cmbf = compute_combbed_field(rawf, seam);
++    auto extf = compute_extrinsic_field(*cmbf, 4);
++
++    auto rp = RosyParameterization(*hm, *cutm, extf, cmbf->singular, cmbf->matching, seam, 4, scale);
++    rp.localInjectivity = true;
++    rp.setup();
++    rp.integ();
++
++    hm->cfn = VecXc(hm->nF * 3);
++    for (const Face f: hm->faces) {
++        hm->cfn(f.id * 3 + 0) = complex{rp.cfn(f.id, 0), rp.cfn(f.id, 1)};
++        hm->cfn(f.id * 3 + 1) = complex{rp.cfn(f.id, 4), rp.cfn(f.id, 5)};
++        hm->cfn(f.id * 3 + 2) = complex{rp.cfn(f.id, 8), rp.cfn(f.id, 9)};
++    }
++
++    auto mg = std::make_unique<Mgrph>(*hm, cmbf->matching, cmbf->singular);
++    auto tm = std::make_unique<Emesh>(*mg);
++    auto X  = compute_quantization(*tm, *mg);
++    validate_quantization(*tm, X);
++    tm = collapse_layout(*mg, std::move(tm), std::move(X));
++
++    tm->collapse_tedge_snap(false);
++    tm->collapse_tedge_snap(true);
++    for (const auto& [teid, _] : tm->live_tedges()) { tm->collapse_tedge_snap_dedup(teid); }
++
++    repair_crossing_tedges(*tm);
++
++    vec<bool> seam1;
++    VecXi matching1;
++    VecXi singular1;
++    vec<HalfData> hdata;
++    auto hm_emb = compute_embedding_cut_hmesh(*hm, *tm, seam, cmbf->matching, cmbf->singular, seam1, matching1, singular1, hdata);
++    return {std::move(hm), std::move(mg), std::move(tm), std::move(cmbf->singular),
++            std::move(hm_emb), std::move(seam1), std::move(matching1), std::move(singular1),
++            std::move(hdata), unit};
++}
++}
++
++// Retain the rectangular maps before the remesher rotates, joins and
++// relaxes them. Surface fitting needs the original four straight sides.
++inline vec<Patch> compute_patch_layout(const MatXd& V, const MatXi& F, double scale, bool calign = false) {
++    auto layout = detail::embed_layout(V, F, scale, calign);
++    vec<Patch> patches;
++    vec<bool> covered(layout.hm_emb->nF, false);
++    for (const auto& q : layout.tm->live_tquads()) {
++        auto [patch, faces] = tutte_chart(q.id, layout.hdata, *layout.hm_emb, *layout.tm);
++        for (int face : faces) {
++            METRIKO_CHECK(!covered[face], "overlapping charts at triangle {}", face);
++            covered[face] = true;
++        }
++        patch.pos *= layout.unit;
++        for (int side = 0; side < 4; ++side) {
++            for (int id : q.thids(side)) {
++                const auto& h = layout.tm->thalfs[id];
++                const int length = static_cast<int>(std::round(h.x));
++                METRIKO_CHECK(length > 0 && std::abs(h.x - length) < EPS, "invalid arc length on edge {}", h.teid);
++                patch.sides[side].push_back({h.teid, length, !h.cano});
++            }
++        }
++        METRIKO_CHECK(patch.extent(0) == patch.extent(2) && patch.extent(1) == patch.extent(3),
++                      "nonrectangular chart {}", q.id);
++        patches.push_back(std::move(patch));
++    }
++    METRIKO_CHECK(rg::all_of(covered, std::identity{}), "incomplete T-mesh coverage");
++    return patches;
++}
++}
+--- /dev/null
++++ b/include/metriko/patch.h
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: MPL-2.0
++#pragma once
++
++#include "common/typedef.h"
++
++namespace metriko {
++
++// Each arc occurs twice in a closed layout, once in each direction.
++struct PatchArc {
++    int edge;
++    int length; // integer grid units
++    bool reversed;
++};
++
++struct Patch {
++    int id;
++    MatXd pos; // source units, including vertices introduced by the cuts
++    MatXd uv;  // local grid units, before global transitions and SLIM
++    MatXi idx; // triangles indexing both pos and uv
++    // Counterclockwise from (0,0): bottom, right, top, left.
++    arr<vec<PatchArc>, 4> sides;
++
++    int extent(int axis) const {
++        int length = 0;
++        for (const auto& arc : sides.at(axis)) length += arc.length;
++        return length;
++    }
++};
++
++}
+--- /dev/null
++++ b/include/metriko/quantization/interval_balance.h
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: MPL-2.0
++#pragma once
++#include "quantization.h"
++
++namespace metriko {
++namespace detail {
++
++// A state requests one more interval on a particular chart side.
++// Adding a shared interval creates the same request on the opposite
++// side of the neighbor. Reversing that arc removes an interval.
++// A closed walk therefore preserves all opposite-side sums.
++class IntervalBalancer {
++    struct Arc {
++        int to, edge, delta;
++    };
++    vec<vec<Arc>> adj;
++    VecXd target;
++
++    static int side_id(const Ehalf& h, int offset) {
++        return 4*h.tqid + (h.side()+offset)%4;
++    }
++
++    // Complete the forced increment with a least-cost return path.
++    // Prefer vacant edges and discourage piling more units onto
++    // already long strips, especially in very small source regions.
++    bool augment(VecXd& x, const Ehalf& h, bool allow_removal) const {
++        const int start = side_id(h.twin(), 2);
++        const int goal = side_id(h, 0);
++        using Item = std::pair<double, int>;
++        std::priority_queue<Item, vec<Item>, std::greater<>> pending;
++        vec<double> cost(adj.size(), std::numeric_limits<double>::infinity());
++        vec<Arc> prev(adj.size());
++        cost[start] = 0;
++        pending.emplace(0, start);
++        while (!pending.empty()) {
++            const auto [d, u] = pending.top();
++            pending.pop();
++            if (u == goal) break;
++            if (d > cost[u]) continue;
++            for (const auto& a : adj[u]) {
++                const double n = x[a.edge];
++                if (a.delta < 0 && (!allow_removal || n <= 1)) continue;
++                const double excess = a.delta * (n + a.delta - target[a.edge]);
++                const double next = d + 1 + std::max(0., excess);
++                if (next >= cost[a.to]) continue;
++                cost[a.to] = next;
++                prev[a.to] = {u, a.edge, a.delta};
++                pending.emplace(next, a.to);
++            }
++        }
++        if (!std::isfinite(cost[goal])) return false;
++        VecXd trial = x;
++        ++trial[h.teid];
++        for (int v = goal; v != start; v = prev[v].to) {
++            const auto& a = prev[v];
++            trial[a.edge] += a.delta;
++            // A walk can use both orientations of a shared edge.
++            if (trial[a.edge] < 1) return false;
++        }
++        x.swap(trial);
++        return true;
++    }
++
++public:
++    explicit IntervalBalancer(const Emesh& tm) : adj(4*tm.tquads.size()), target(tm.tedges.size()) {
++        for (const auto& h : tm.thalfs) {
++            const int u = side_id(h, 0), v = side_id(h.twin(), 2);
++            adj[u].push_back({v, h.teid, 1});
++            adj[v].push_back({u, h.teid, -1});
++            target[h.teid] = h.r;
++        }
++    }
++
++    void protect(VecXd& x, const Ehalf& h) const {
++        if (x[h.teid] > 0) return;
++        METRIKO_CHECK(augment(x, h, true) || augment(x, h, false),
++                      "no balanced strip through edge {}", h.teid);
++    }
++};
++
++}
++}

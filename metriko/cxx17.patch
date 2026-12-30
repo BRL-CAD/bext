@@ -1,0 +1,3421 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -6,7 +6,7 @@
+ endif()
+ 
+ add_library(metriko INTERFACE)
+-target_compile_features(metriko INTERFACE cxx_std_23)
++target_compile_features(metriko INTERFACE cxx_std_17)
+ target_link_libraries(metriko INTERFACE Eigen3::Eigen)
+ include(GNUInstallDirs)
+ target_include_directories(metriko INTERFACE
+--- a/example/CMakeLists.txt
++++ b/example/CMakeLists.txt
+@@ -1,6 +1,6 @@
+ cmake_minimum_required(VERSION 3.28)
+ project(example)
+-set(CMAKE_CXX_STANDARD 23)
++set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED True)
+ if (NOT CMAKE_BUILD_TYPE)
+     set(CMAKE_BUILD_TYPE Release)
+--- a/example/example.cpp
++++ b/example/example.cpp
+@@ -1,3 +1,4 @@
++#include <iomanip>
+ #include <chrono>
+ #include <filesystem>
+ #include <fstream>
+@@ -38,7 +39,7 @@
+         for (int p = 0; p < np; ++p) {
+             if (col[p] >= 0) continue;
+             const auto u = uses_of(p);
+-            const int sat = rg::count_if(u, [](int c) { return c > 0; }), deg = adj[p].size();
++            const int sat = std::count_if(u.begin(), u.end(), [](int c) { return c > 0; }), deg = adj[p].size();
+             if (sat > best_sat || (sat == best_sat && deg > best_deg)) { best = p; best_sat = sat; best_deg = deg; }
+         }
+         return best;
+@@ -60,14 +61,14 @@
+     };
+ 
+     if (!search()) {
+-        rg::fill(col, -1);
++        std::fill(col.begin(), col.end(), -1);
+         int conflicts = 0;
+         for (int p = next_patch(); p >= 0; p = next_patch()) {
+             const auto u = uses_of(p);
+-            col[p] = rg::min_element(u) - u.begin();
++            col[p] = std::min_element(u.begin(), u.end()) - u.begin();
+             if (u[col[p]] > 0) ++conflicts;
+         }
+-        std::println("[quad patch] four colours: none found in {} steps, {} patches share a colour with a neighbour", budget, conflicts);
++        std::cout << "[quad patch] four colours: none found in " << budget << " steps, " << conflicts << " patches share a colour with a neighbour" << '\n';
+     }
+ 
+     vec<double> res(tqid.size(), -1);
+@@ -81,12 +82,14 @@
+ static void export_quad_patch(const std::filesystem::path& obj, const MatXd& qv, const MatXi& qidx, const VecXi& tqid) {
+     constexpr std::array<std::array<double, 3>, 4> palette = {{{0.90, 0.35, 0.30}, {0.30, 0.60, 0.90}, {0.95, 0.80, 0.30}, {0.40, 0.75, 0.45}}};
+     const auto col = four_colour_patches(qidx, tqid);
+-    auto name = [](int t) { return t < 0 ? std::string("patch_none") : std::format("patch_{}", t); };
++    auto name = [](int t) { return t < 0 ? std::string("patch_none") : metriko::detail::message("patch_", t); };
+ 
+     // 1: the quads ordered by patch, the unlabeled ones last
+     vec<int> order(qidx.rows());
+     std::iota(order.begin(), order.end(), 0);
+-    rg::stable_sort(order, {}, [&](int q) { return tqid(q) < 0 ? INT_MAX : tqid(q); });
++    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
++        return (tqid(a) < 0 ? INT_MAX : tqid(a)) < (tqid(b) < 0 ? INT_MAX : tqid(b));
++    });
+ 
+     // 2: the materials, in the order the obj uses them
+     auto mtl = std::filesystem::path(obj).replace_extension(".mtl");
+@@ -95,19 +98,20 @@
+         const int q = order[i];
+         if (i > 0 && tqid(q) == tqid(order[i - 1])) continue;
+         const auto& c = tqid(q) < 0 ? std::array{0.5, 0.5, 0.5} : palette[std::lround(col[q] * 3)];
+-        std::println(m, "newmtl {}\nKd {} {} {}\n", name(tqid(q)), c[0], c[1], c[2]);
++        m << "newmtl " << name(tqid(q)) << "\nKd " << c[0] << " " << c[1] << " " << c[2] << "\n" << '\n';
+     }
+ 
+     // 3: the vertices, and the faces patch by patch
+     std::ofstream o(obj);
+-    std::println(o, "mtllib {}", mtl.filename().string());
+-    for (int v = 0; v < qv.rows(); ++v) std::println(o, "v {:.17g} {:.17g} {:.17g}", qv(v, 0), qv(v, 1), qv(v, 2));
++    o << "mtllib " << mtl.filename().string() << '\n';
++    o << std::setprecision(17);
++    for (int v = 0; v < qv.rows(); ++v) o << "v " << qv(v, 0) << " " << qv(v, 1) << " " << qv(v, 2) << '\n';
+     for (int i = 0; i < order.size(); ++i) {
+         const int q = order[i];
+-        if (i == 0 || tqid(q) != tqid(order[i - 1])) std::println(o, "usemtl {}", name(tqid(q)));
+-        std::println(o, "f {} {} {} {}", qidx(q, 0) + 1, qidx(q, 1) + 1, qidx(q, 2) + 1, qidx(q, 3) + 1);
+-    }
+-    std::println("[export] {} ({} quads)", obj.string(), qidx.rows());
++        if (i == 0 || tqid(q) != tqid(order[i - 1])) o << "usemtl " << name(tqid(q)) << '\n';
++        o << "f " << qidx(q, 0) + 1 << " " << qidx(q, 1) + 1 << " " << qidx(q, 2) + 1 << " " << qidx(q, 3) + 1 << '\n';
++    }
++    std::cout << "[export] " << obj.string() << " (" << qidx.rows() << " quads)" << '\n';
+ }
+ 
+ // the quads coloured by patch, and the patch boundaries (quad edges between two patches, or on the mesh boundary)
+@@ -159,20 +163,20 @@
+ }
+ 
+ int main(int argc, char** argv) {
+-    if (argc < 3) { std::println(stderr, "usage: example <mesh.obj> <scale>"); return 2; }
++    if (argc < 3) { std::cerr << "usage: example <mesh.obj> <scale>" << '\n'; return 2; }
+     MatXd V;
+     MatXi F;
+     try {
+         read_triangle_obj(argv[1], V, F);
+     } catch (const std::exception& e) {
+-        std::println(stderr, "{}", e.what());
++        std::cerr << e.what() << '\n';
+         return 1;
+     }
+ 
+     const auto t0  = std::chrono::steady_clock::now();
+     const auto res = compute_quadrangulation(V, F, std::stod(argv[2]));
+-    if (!res) { std::println(stderr, "failed: {}", res.error()); return 1; }
+-    std::println("[time] total {:8.0f} ms", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
++    if (!res) { std::cerr << "failed: " << res.error() << '\n'; return 1; }
++    std::cout << "[time] total " << std::llround(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count()) << " ms" << '\n';
+ 
+     polyscope::options::verbosity = 0;
+     polyscope::options::buildGui  = false;   // no panels: the views are switched by the space key
+@@ -187,15 +191,15 @@
+     base->setEnabled(false);
+     base->setMaterial("flat");
+     base->setSurfaceColor(glm::vec3(0.8, 0.8, 0.8));
+-    auto [quad, lines] = visualize_quad_patch(res->pos, res->idx, res->val.col(0));
++    const auto patch = visualize_quad_patch(res->pos, res->idx, res->val.col(0));
+ 
+     // space cycles the views; the current one and the key are written along the bottom of the window
+     const vec<std::string> views = { "base mesh", "quad mesh" };
+     int view = 1;
+     auto apply = [&] {
+         base->setEnabled(view == 0);
+-        quad->setEnabled(view == 1);
+-        lines->setEnabled(view == 1);
++        patch.first->setEnabled(view == 1);
++        patch.second->setEnabled(view == 1);
+     };
+     apply();
+     const auto out = std::filesystem::path(argv[1]).stem().string() + "_quad.obj";   // written to the working directory
+--- a/example/nurbs/error_screen.h
++++ b/example/nurbs/error_screen.h
+@@ -203,7 +203,8 @@
+ // A new knot can concentrate a rotation between validation sites.
+ // Compare the affected basis support on a nested grid, keeping the
+ // rest of a large chart out of this more expensive check.
+-inline bool local_orientation(const auto& chart, const ON_NurbsSurface& seed, const ON_NurbsSurface& trial,
++template<class ChartT>
++inline bool local_orientation(const ChartT& chart, const ON_NurbsSurface& seed, const ON_NurbsSurface& trial,
+                               const detail::SurfaceTree& tree) {
+     constexpr int density = 3 * dense_validation;
+     Row2d lo(seed.Domain(0).Max(), seed.Domain(1).Max());
+@@ -233,7 +234,8 @@
+ 
+ // Fixed lattices retain comparable averages and orientation counts.
+ // The adaptive search can visit different sites on the two nets.
+-inline ErrorScreen screen_chart(const auto& chart, ON_NurbsSurface& s, const detail::SurfaceTree& tree,
++template<class ChartT>
++inline ErrorScreen screen_chart(const ChartT& chart, ON_NurbsSurface& s, const detail::SurfaceTree& tree,
+                                 double target, double slack) {
+     SpanProbe probe(tree, target);
+     auto before = probe(s);
+--- a/example/nurbs/fair.h
++++ b/example/nurbs/fair.h
+@@ -11,7 +11,8 @@
+     return p;
+ }
+ 
+-inline void knots(const ON_NurbsSurface& s, auto visit) {
++template<class VisitT>
++inline void knots(const ON_NurbsSurface& s, VisitT visit) {
+     for (int d = 0; d < 2; ++d)
+         for (int k = degree; k < s.CVCount(d) - 1;) {
+             int end = k + 1;
+@@ -78,8 +79,7 @@
+         if (boundary > slack || motion > limit)
+             return false;
+         if (!line) {
+-            METRIKO_CHECK(
+-                out.Create(3, false, order, order, s.CVCount(0) - (d == 0), s.CVCount(1) - (d == 1)));
++            METRIKO_CHECK(out.Create(3, false, order, order, s.CVCount(0) - (d == 0), s.CVCount(1) - (d == 1)));
+             for (int a = 0; a < 2; ++a)
+                 for (int i = 0; i < out.KnotCount(a); ++i)
+                     METRIKO_CHECK(out.SetKnot(a, i, s.Knot(a, i + (a == d && i >= k))));
+@@ -195,7 +195,8 @@
+     }
+ };
+ 
+-inline double improve(ON_NurbsSurface& s, double limit, double diagonal, Stats& stats, auto accept) {
++template<class AcceptT>
++inline double improve(ON_NurbsSurface& s, double limit, double diagonal, Stats& stats, AcceptT accept) {
+     if ((s.CVCount(0) == order && s.CVCount(1) == order) || !uncertified(s).empty())
+         return 0;
+     const ON_NurbsSurface seed(s);
+--- a/example/nurbs/feature_charts.h
++++ b/example/nurbs/feature_charts.h
+@@ -21,10 +21,9 @@
+     std::set<Side> sharp, boundary;
+ 
+     Mesh(const MatXd& v, const MatXi& f, double angle, bool allow_open = false) {
+-        METRIKO_CHECK(v.cols() == 3 && v.allFinite() && f.cols() == 3 && f.rows() > 0 && f.minCoeff() >= 0 &&
+-                          f.maxCoeff() < v.rows(),
+-                      "invalid triangle mesh");
+-        METRIKO_CHECK(angle >= 0 && angle <= 180, "expected crease angle in [0,180] degrees");
++        METRIKO_REQUIRE(v.cols() == 3 && v.allFinite() && f.cols() == 3 && f.rows() > 0 && f.minCoeff() >= 0 &&
++                          f.maxCoeff() < v.rows(), "invalid triangle mesh");
++        METRIKO_REQUIRE(angle >= 0 && angle <= 180, "expected crease angle in [0,180] degrees");
+         const double threshold = std::cos(angle * PI / 180);
+         for (const auto& p : v.rowwise())
+             points.emplace_back(p);
+@@ -32,12 +31,11 @@
+         for (int i = 0; i < f.rows(); ++i) {
+             const auto t = f.row(i);
+             const Row3d n = (points[t[1]] - points[t[0]]).cross(points[t[2]] - points[t[0]]);
+-            METRIKO_CHECK(n.norm() > 0 && std::isfinite(n.norm()), "degenerate face {}", i);
++            METRIKO_REQUIRE(n.norm() > 0 && std::isfinite(n.norm()), "degenerate face ", i);
+             normals.push_back(n.normalized());
+             for (int j = 0; j < 3; ++j) {
+                 const int a = t[j], b = t[(j + 1) % 3];
+-                METRIKO_CHECK(halves.emplace(Side{a, b}, Half{i, t[(j + 2) % 3]}).second,
+-                              "duplicate directed edge {} to {}", a, b);
++                METRIKO_REQUIRE(halves.emplace(Side{a, b}, Half{i, t[(j + 2) % 3]}).second, "duplicate directed edge ", a, " to ", b);
+                 ++degree_count[a];
+                 first[a] = b;
+             }
+@@ -47,8 +45,8 @@
+             auto [a, b] = edge;
+             const auto it = halves.find({b, a});
+             if (it == halves.end()) {
+-                METRIKO_CHECK(allow_open, "open edge {} to {}", a, b);
+-                METRIKO_CHECK(!rim[a], "multiple boundary fans at {}", a);
++                METRIKO_REQUIRE(allow_open, "open edge ", a, " to ", b);
++                METRIKO_REQUIRE(!rim[a], "multiple boundary fans at ", a);
+                 // Walk an open fan from its outgoing rim edge to the incoming one.
+                 rim[a] = true;
+                 first[a] = b;
+@@ -56,7 +54,7 @@
+                 sharp.insert(key(a, b));
+                 continue;
+             }
+-            METRIKO_CHECK(h.opposite != it->second.opposite, "duplicate triangle at edge {} to {}", a, b);
++            METRIKO_REQUIRE(h.opposite != it->second.opposite, "duplicate triangle at edge ", a, " to ", b);
+             const double cosine = normals[h.face].dot(normals[it->second.face]);
+             if (a < b && (angle <= 0 || cosine <= threshold + std::numeric_limits<double>::epsilon()))
+                 sharp.insert(edge);
+@@ -69,8 +67,8 @@
+             do {
+                 b = halves.at({a, b}).opposite;
+                 ++count;
+-            } while (b != first[a] && halves.contains({a, b}));
+-            METRIKO_CHECK(count == degree_count[a], "disconnected vertex fan at {}", a);
++            } while (b != first[a] && halves.count({a, b}));
++            METRIKO_REQUIRE(count == degree_count[a], "disconnected vertex fan at ", a);
+         }
+     }
+ };
+@@ -86,7 +84,7 @@
+ // along the projection direction is bounded by the opposite corner's
+ // height above its plane (all other bilinear weights multiply zero).
+ inline std::optional<Pair> candidate(const Mesh& m, int a, int c, double limit) {
+-    if (m.sharp.contains(key(a, c)))
++    if (m.sharp.count(key(a, c)))
+         return {};
+     const auto [l, d] = m.halves.at({a, c});
+     const auto [r, b] = m.halves.at({c, a});
+@@ -154,7 +152,7 @@
+         for (size_t i = 1; i < last.size(); ++i) {
+             const int a = last[i - 1], b = last[i];
+             auto it = sides.find({a, b});
+-            if (it == sides.end() || mesh.sharp.contains(key(a, b)))
++            if (it == sides.end() || mesh.sharp.count(key(a, b)))
+                 return false;
+             const auto [id, k] = it->second;
+             if (taken[id] || !cells.insert(id).second)
+@@ -163,9 +161,9 @@
+             const int left = q[(k + 3) % 4], right = q[(k + 2) % 4];
+             if (row.empty())
+                 row.push_back(left);
+-            else if (row.back() != left || mesh.sharp.contains(key(a, left)))
++            else if (row.back() != left || mesh.sharp.count(key(a, left)))
+                 return false;
+-            if (used.contains(left) || used.contains(right))
++            if (used.count(left) || used.count(right))
+                 return false;
+             row.push_back(right);
+         }
+@@ -183,7 +181,8 @@
+             for (int j = 0; j < 4; ++j)
+                 sides.emplace(Side{q[i][j], q[i][(j + 1) % 4]}, std::pair{i, j});
+     }
+-    void emit(int step, auto append) {
++    template<class AppendT>
++    void emit(int step, AppendT append) {
+         // Chart::locate scans the chart's triangles at every sample.
+         // Bound that work even for an arbitrarily long regular strip.
+         constexpr size_t max_cells = 64;
+@@ -274,7 +273,7 @@
+ }
+ 
+ inline Layout build(const MatXd& v, const MatXi& f, double angle, double limit, bool allow_open = false) {
+-    METRIKO_CHECK(limit >= 0 && std::isfinite(limit), "invalid feature chart tolerance");
++    METRIKO_REQUIRE(limit >= 0 && std::isfinite(limit), "invalid feature chart tolerance");
+     Mesh mesh(v, f, angle, allow_open);
+     Layout result;
+     result.creases = mesh.sharp.size();
+@@ -362,11 +361,11 @@
+         }
+     }
+     for (const auto& [edge, mid] : midpoints) {
+-        if (!mesh.sharp.contains(edge))
++        if (!mesh.sharp.count(edge))
+             continue;
+         mesh.sharp.insert(key(edge.first, mid));
+         mesh.sharp.insert(key(mid, edge.second));
+-        if (mesh.boundary.contains(edge)) {
++        if (mesh.boundary.count(edge)) {
+             mesh.boundary.insert(key(edge.first, mid));
+             mesh.boundary.insert(key(mid, edge.second));
+         }
+@@ -374,12 +373,12 @@
+     Blocks(mesh, kites).emit(1, append);
+     Blocks(mesh, pairs.quads).emit(2, append);
+     for (const auto& edge : mesh.sharp)
+-        METRIKO_CHECK(ids.contains(edge) || midpoints.contains(edge), "missing feature boundary");
++        METRIKO_REQUIRE(ids.count(edge) || midpoints.count(edge), "missing feature boundary");
+     result.segments.resize(ids.size());
+     for (const auto& [edge, id] : ids) {
+         const auto [a, b] = edge;
+-        result.segments[id] = {a, b, (points[a] - points[b]).norm(), mesh.sharp.contains(edge),
+-                               mesh.boundary.contains(edge)};
++        result.segments[id] = {a, b, (points[a] - points[b]).norm(), mesh.sharp.count(edge) != 0,
++                               mesh.boundary.count(edge) != 0};
+     }
+     result.points = std::move(points);
+     return result;
+@@ -420,7 +419,7 @@
+         return breaks;
+     };
+     auto s = elevate(p.pos, knots(0), knots(1));
+-    METRIKO_CHECK(s.IsValid() && uncertified(s).empty(), "irregular feature patch {}", p.id);
++    METRIKO_REQUIRE(s.IsValid() && uncertified(s).empty(), "irregular feature patch ", p.id);
+     return s;
+ }
+ 
+--- a/example/nurbs/layout.cpp
++++ b/example/nurbs/layout.cpp
+@@ -23,7 +23,7 @@
+         return 2;
+     }
+     try {
+-        METRIKO_CHECK(std::filesystem::path(argv[3]).extension() == ".3dm", "expected a .3dm output path");
++        METRIKO_REQUIRE(std::filesystem::path(argv[3]).extension() == ".3dm", "expected a .3dm output path");
+         MatXd V;
+         MatXi F;
+         read_triangle_obj(argv[1], V, F);
+@@ -31,15 +31,14 @@
+         auto tolerance = [&](int index, const char* name) {
+             if (argc <= index) return 0.;
+             const double value = std::stod(argv[index], &end);
+-            METRIKO_CHECK(argv[index][end] == '\0' && std::isfinite(value) && value >= 0,
+-                          "expected a nonnegative {}", name);
++            METRIKO_REQUIRE(argv[index][end] == '\0' && std::isfinite(value) && value >= 0, "expected a nonnegative ", name);
+             return value;
+         };
+         const std::string_view mode = argv[2];
+         const bool decouple = mode == "--trim-regions";
+         const bool regions = mode == "--regions" || decouple;
+         if (mode == "--features" || regions) {
+-            METRIKO_CHECK(argc <= (regions ? 7 : 6), "too many feature chart arguments");
++            METRIKO_REQUIRE(argc <= (regions ? 7 : 6), "too many feature chart arguments");
+             constexpr double default_angle = 45;
+             const double angle = argc > 4 ? tolerance(4, "crease angle") : default_angle;
+             reconstruct_features(V, F, argv[3], angle, tolerance(5, "relative feature error"), regions,
+@@ -47,19 +46,19 @@
+             return 0;
+         }
+         const double scale = std::stod(argv[2], &end);
+-        METRIKO_CHECK(argv[2][end] == '\0', "invalid grid scale");
++        METRIKO_REQUIRE(argv[2][end] == '\0', "invalid grid scale");
+         const int max_span = argc >= 5 ? std::stoi(argv[4], &end) : 1;
+-        METRIKO_CHECK(argc == 4 || argv[4][end] == '\0', "invalid span size");
+-        METRIKO_CHECK(max_span > 0, "span size must be positive");
++        METRIKO_REQUIRE(argc == 4 || argv[4][end] == '\0', "invalid span size");
++        METRIKO_REQUIRE(max_span > 0, "span size must be positive");
+         const double motion = tolerance(5, "relative motion allowance");
+         const double recut = tolerance(6, "relative recut error");
+         const double shared = tolerance(7, "relative shared curve error");
+         const double route = tolerance(8, "relative repartition error");
+         constexpr int strip_limit = 16; // Bound the number of candidate intervals per starting vertex.
+         const int max_seam_vertices = argc >= 10 ? std::stoi(argv[9], &end) : 1;
+-        METRIKO_CHECK((argc < 10 || argv[9][end] == '\0') && max_seam_vertices >= 1 &&
+-                          max_seam_vertices <= strip_limit, "expected 1 to {} seam vertices", strip_limit);
+-        METRIKO_CHECK(max_seam_vertices == 1 || route > 0, "multi-vertex moves require a positive route error");
++        METRIKO_REQUIRE((argc < 10 || argv[9][end] == '\0') && max_seam_vertices >= 1 &&
++                          max_seam_vertices <= strip_limit, "expected 1 to ", strip_limit, " seam vertices");
++        METRIKO_REQUIRE(max_seam_vertices == 1 || route > 0, "multi-vertex moves require a positive route error");
+         const auto patches = compute_patch_layout(V, F, scale);
+         int split_sides = 0;
+         size_t cells = 0;
+--- a/example/nurbs/layout_io.h
++++ b/example/nurbs/layout_io.h
+@@ -16,7 +16,8 @@
+ 
+ // Keep the grid encoding for unmodified charts. A moved endpoint must
+ // round-trip as a double, including on very short individual intervals.
+-inline bool write(ON_3dmObjectAttributes& attr, int parent, const auto& sides, const Ends& ends) {
++template<class SidesT>
++inline bool write(ON_3dmObjectAttributes& attr, int parent, const SidesT& sides, const Ends& ends) {
+     const bool trimmed = !ends.front().empty();
+     std::wostringstream out;
+     out.imbue(std::locale::classic());
+@@ -42,7 +43,8 @@
+ 
+ // The receiving side arrays use {edge ID, cumulative fraction, reversed}
+ // in traversal order. This also accepts brep_patch::sides directly.
+-inline bool read(const ON_3dmObjectAttributes& attr, int& parent, auto& sides) {
++template<class SidesT>
++inline bool read(const ON_3dmObjectAttributes& attr, int& parent, SidesT& sides) {
+     ON_wString raw;
+     const bool trimmed = attr.GetUserString(trim_key, raw);
+     if (!trimmed && !attr.GetUserString(grid_key, raw))
+--- a/example/nurbs/partition.h
++++ b/example/nurbs/partition.h
+@@ -20,12 +20,12 @@
+     std::map<int, std::map<int, int>> segments;
+     int next_edge = 0, next_face = 0;
+     const auto fresh = [](int& id) {
+-        METRIKO_CHECK(id < std::numeric_limits<int>::max(), "layout id overflow");
++        METRIKO_REQUIRE(id < std::numeric_limits<int>::max(), "layout id overflow");
+         return ++id;
+     };
+     for (size_t i = 0; i < patches.size(); ++i) {
+         const auto& p = patches[i];
+-        METRIKO_CHECK(axes[i] >= -1 && axes[i] <= 1, "invalid cut axis");
++        METRIKO_REQUIRE(axes[i] >= -1 && axes[i] <= 1, "invalid cut axis");
+         next_face = std::max(next_face, p.id);
+         for (int side = 0; side < 4; ++side) {
+             int offset = 0;
+@@ -73,7 +73,7 @@
+                 for (auto it = parts.begin(); std::next(it) != parts.end(); ++it)
+                     run.push_back({it->second, std::next(it)->first - it->first, arc.reversed});
+                 if (arc.reversed)
+-                    rg::reverse(run);
++                    std::reverse(run.begin(), run.end());
+                 for (const auto& a : run) {
+                     bool upper = false;
+                     if (axis == side % 2) {
+--- a/example/nurbs/README.md
++++ b/example/nurbs/README.md
+@@ -7,7 +7,7 @@
+ 
+ ## Build and run
+ 
+-From the Metriko root with a C++23 compiler and CMake 3.28 or newer,
++From the Metriko root with a C++17 compiler and CMake 3.28 or newer,
+ point `Eigen3_DIR` at the folder containing Eigen3Config.cmake and
+ `OPENNURBS_ROOT` at an openNURBS installation. For a sibling dependency
+ build with Ninja and the shared openNURBS library, use
+--- a/example/nurbs/reconstruct.cpp
++++ b/example/nurbs/reconstruct.cpp
+@@ -38,12 +38,12 @@
+             const Row2d a = p.uv.row(f[0]);
+             const Row2d b = p.uv.row(f[1]) - a, c = p.uv.row(f[2]) - a;
+             const double det = cross(b, c);
+-            METRIKO_CHECK(det > 0, "nonpositive UV triangle in patch {}", p.id);
++            METRIKO_REQUIRE(det > 0, "nonpositive UV triangle in patch ", p.id);
+             triangles.push_back({a, b, c, det});
+             area += det / 2;
+         }
+         const double expected = double(p.extent(0)) * p.extent(1);
+-        METRIKO_CHECK(std::abs(area - expected) < uv_tolerance * expected, "invalid UV area in patch {}", p.id);
++        METRIKO_REQUIRE(std::abs(area - expected) < uv_tolerance * expected, "invalid UV area in patch ", p.id);
+     }
+ 
+     struct Hit {
+@@ -60,7 +60,7 @@
+             if (u < -uv_tolerance || v < -uv_tolerance || u + v > 1 + uv_tolerance) continue;
+             return {i, {1 - u - v, u, v}};
+         }
+-        METRIKO_FAIL("missing UV sample ({}, {}) in patch {}", uv.x(), uv.y(), patch.id);
++        METRIKO_FAIL("missing UV sample (", uv.x(), ", ", uv.y(), ") in patch ", patch.id);
+     }
+ 
+     Row3d sample(const Row2d& uv) const {
+@@ -117,16 +117,17 @@
+             sites.push_back(t);
+             const int first = ON_NurbsSpanIndex(order, n, knots.data(), t, 0, 0);
+             double values[order * order];
+-            METRIKO_CHECK(ON_EvaluateNurbsBasis(order, knots.data() + first, t, values), "basis evaluation failed");
++            METRIKO_REQUIRE(ON_EvaluateNurbsBasis(order, knots.data() + first, t, values), "basis evaluation failed");
+             for (int k = 0; k < order; ++k) basis(i, first + k) = values[k];
+         }
+         qr.compute(basis);
+-        METRIKO_CHECK(qr.rank() == n, "singular spline interpolation system");
++        METRIKO_REQUIRE(qr.rank() == n, "singular spline interpolation system");
+     }
+     int count() const { return static_cast<int>(sites.size()); }
+ };
+ 
+-ON_NurbsCurve interpolate(const Axis& axis, int factor, const auto& sample) {
++template<class SampleT>
++ON_NurbsCurve interpolate(const Axis& axis, int factor, const SampleT& sample) {
+     const int count = axis.count();
+     MatXd samples(count, 3);
+     for (int i = 0; i < count; ++i)
+@@ -161,11 +162,10 @@
+     }
+ 
+     for (auto& [id, edge] : edges) {
+-        METRIKO_CHECK(edge.uses.size() == 2, "expected two uses of T-edge {}", id);
++        METRIKO_REQUIRE(edge.uses.size() == 2, "expected two uses of T-edge ", id);
+         const auto& a = edge.uses.front();
+         const auto& b = edge.uses.back();
+-        METRIKO_CHECK(a.arc.reversed != b.arc.reversed && a.arc.length == b.arc.length,
+-                      "inconsistent T-edge {}", id);
++        METRIKO_REQUIRE(a.arc.reversed != b.arc.reversed && a.arc.length == b.arc.length, "inconsistent T-edge ", id);
+     }
+     return edges;
+ }
+@@ -189,7 +189,7 @@
+             return xyz(edges.at(arc.edge).curve.PointAt(arc.reversed ? arc.length - t : t));
+         t -= arc.length;
+     }
+-    METRIKO_FAIL("boundary sample outside patch {}", p.id);
++    METRIKO_FAIL("boundary sample outside patch ", p.id);
+ }
+ 
+ ON_NurbsSurface fit_patch(const Chart& chart, const Edges& edges, int spacing) {
+@@ -228,7 +228,7 @@
+     for (int i = 0; i < nu; ++i)
+         for (int j = 0; j < nv; ++j)
+             METRIKO_CHECK(surface.SetCV(i, j, ON_3dPoint(coordinates[0](i,j), coordinates[1](i,j), coordinates[2](i,j))));
+-    METRIKO_CHECK(surface.IsValid(), "invalid surface for patch {}", p.id);
++    METRIKO_REQUIRE(surface.IsValid(), "invalid surface for patch ", p.id);
+     return surface;
+ }
+ 
+@@ -381,8 +381,8 @@
+                     break;
+                 const Axis axis(arc_breaks(length * factor, 1));
+                 for (double amount : fractions) {
+-                    auto curve = interpolate(axis, factor, [&](double t) -> Row3d {
+-                        return amount * moved.at(t) + (1 - amount) * xyz(edge.curve.PointAt(t));
++                    auto curve = interpolate(axis, factor, [&, &original = edge.curve](double t) -> Row3d {
++                        return amount * moved.at(t) + (1 - amount) * xyz(original.PointAt(t));
+                     });
+                     const auto after = evaluate_edge(curve, moved, tree);
+                     if (after.nearest.maximum > (1 - required_gain) * before.nearest.maximum ||
+@@ -581,7 +581,7 @@
+         size_t over_budget = 0, considered = 0;
+         for (const auto& entry : queue) {
+             const size_t i = entry.second;
+-            if (changed.contains(i))
++            if (changed.count(i))
+                 continue;
+             ++considered;
+             if (nurbs::fit_samples(charts[i], surfaces[i]) > max_route_sites) {
+@@ -595,7 +595,7 @@
+             for (int id : ids) {
+                 auto& edge = edges.at(id);
+                 const auto& uses = edge.uses;
+-                if (changed.contains(uses[0].patch) || changed.contains(uses[1].patch))
++                if (changed.count(uses[0].patch) || changed.count(uses[1].patch))
+                     continue;
+                 if (route_edge(edge, i, max_seam_vertices, mode, charts, surfaces, tree, target, diagonal)) {
+                     changed.insert(uses[0].patch);
+@@ -636,7 +636,7 @@
+                     return point(surfaces[use.patch], uv);
+                 };
+                 const double distance = (evaluate(edge.uses.front()) - evaluate(edge.uses.back())).norm();
+-                METRIKO_CHECK(std::isfinite(distance), "invalid sample on T-edge {}", id);
++                METRIKO_REQUIRE(std::isfinite(distance), "invalid sample on T-edge ", id);
+                 gap = std::max(gap, distance);
+             }
+         }
+@@ -684,20 +684,20 @@
+         if (axis >= 0) {
+             auto domain = face.Domain(axis);
+             domain[1 - part.half] = domain.Mid();
+-            METRIKO_CHECK(face.Trim(axis, domain) && face.IsValid(), "invalid chart fragment");
++            METRIKO_REQUIRE(face.Trim(axis, domain) && face.IsValid(), "invalid chart fragment");
+         }
+         output_controls += size_t(face.CVCount(0)) * face.CVCount(1);
+         METRIKO_CHECK(!model.AddModelGeometryComponent(&face, &attr).IsEmpty());
+     }
+     std::cout << "output_faces=" << pieces.size() << " output_controls=" << output_controls << '\n';
+-    METRIKO_CHECK(model.Write(filename, 0), "cannot write {}", filename);
++    METRIKO_REQUIRE(model.Write(filename, 0), "cannot write ", filename);
+     ONX_Model check;
+-    METRIKO_CHECK(check.Read(filename), "cannot read back {}", filename);
+-    METRIKO_CHECK(check.ActiveComponentCount(ON_ModelComponent::Type::ModelGeometry) == pieces.size(),
+-                  "incorrect object count in {}", filename);
+-}
+-
+-void diagnostics(const Surfaces& surfaces, double diagonal, double target, auto screen, auto seam_gap) {
++    METRIKO_REQUIRE(check.Read(filename), "cannot read back ", filename);
++    METRIKO_REQUIRE(check.ActiveComponentCount(ON_ModelComponent::Type::ModelGeometry) == pieces.size(), "incorrect object count in ", filename);
++}
++
++template<class ScreenT, class SeamGapT>
++void diagnostics(const Surfaces& surfaces, double diagonal, double target, ScreenT screen, SeamGapT seam_gap) {
+     if (target > 0) {
+         size_t spans = 0, over = 0, undecided = 0, samples = 0;
+         double peak = 0, upper = 0;
+@@ -721,7 +721,7 @@
+     std::cout << (target > 0 ? "parent_controls=" : "controls=") << controls << " seam_max=" << gap
+               << " diagonal=" << diagonal << '\n';
+     constexpr double relative_seam_tolerance = 1e-8;
+-    METRIKO_CHECK(gap <= relative_seam_tolerance * diagonal, "shared boundary mismatch");
++    METRIKO_REQUIRE(gap <= relative_seam_tolerance * diagonal, "shared boundary mismatch");
+ }
+ 
+ void finish(const vec<Patch>& patches, const vec<Chart>& charts, Surfaces& surfaces, const Edges& edges,
+@@ -817,14 +817,14 @@
+     const double diagonal = (vertices.colwise().maxCoeff() - vertices.colwise().minCoeff()).norm();
+     nurbs::Regularity before, after;
+     const double limit = relative_motion * diagonal;
+-    METRIKO_CHECK(std::isfinite(limit) && limit >= 0, "invalid motion allowance");
++    METRIKO_REQUIRE(std::isfinite(limit) && limit >= 0, "invalid motion allowance");
+     const detail::SurfaceTree tree(vertices, triangles);
+     vec<int> axes;
+     size_t attempted = 0, accepted = 0, unresolved = 0;
+     const double target = diagonal * recut_error;
+-    METRIKO_CHECK(std::isfinite(target) && target >= 0, "invalid recut error");
++    METRIKO_REQUIRE(std::isfinite(target) && target >= 0, "invalid recut error");
+     const double shared_target = diagonal * shared_error;
+-    METRIKO_CHECK(std::isfinite(shared_target) && shared_target >= 0, "invalid shared curve error");
++    METRIKO_REQUIRE(std::isfinite(shared_target) && shared_target >= 0, "invalid shared curve error");
+     for (auto& chart : charts) {
+         auto seed = fit_patch(chart, edges, max_span);
+         auto& s = surfaces.emplace_back(limit > 0 ? nurbs::regularize(chart, seed, limit, before, after)
+@@ -849,7 +849,7 @@
+     if (shared_target > 0)
+         improve_edges(edges, charts, surfaces, tree, shared_target, diagonal);
+     const double route_target = diagonal * route_error;
+-    METRIKO_CHECK(std::isfinite(route_target) && route_target >= 0, "invalid repartition error");
++    METRIKO_REQUIRE(std::isfinite(route_target) && route_target >= 0, "invalid repartition error");
+     if (route_target > 0) {
+         reroute(1, edges, charts, surfaces, tree, route_target, diagonal);
+         if (max_seam_vertices > 1)
+@@ -863,7 +863,7 @@
+                           double relative_fair_motion, bool decouple) {
+     const Runtime runtime;
+     const double diagonal = (vertices.colwise().maxCoeff() - vertices.colwise().minCoeff()).norm();
+-    METRIKO_CHECK(diagonal > 0 && std::isfinite(diagonal), "invalid mesh extent");
++    METRIKO_REQUIRE(diagonal > 0 && std::isfinite(diagonal), "invalid mesh extent");
+     const double target = relative_error * diagonal;
+     const auto layout = nurbs::feature::build(vertices, triangles, angle, target);
+     const auto& patches = layout.patches;
+--- a/example/nurbs/recut.h
++++ b/example/nurbs/recut.h
+@@ -13,7 +13,8 @@
+     double ratio;
+     int axis;
+ };
+-inline Stretch stretch(const auto& chart) {
++template<class ChartT>
++inline Stretch stretch(const ChartT& chart) {
+     const auto& p = chart.patch;
+     double u = 0, v = 0;
+     for (int i = 0; i < p.idx.rows(); ++i) {
+@@ -25,7 +26,7 @@
+         u += (a * dv.y() - b * du.y()).norm();
+         v += (b * du.x() - a * dv.x()).norm();
+     }
+-    METRIKO_CHECK(std::isfinite(u) && std::isfinite(v) && u > 0 && v > 0, "degenerate chart {}", p.id);
++    METRIKO_REQUIRE(std::isfinite(u) && std::isfinite(v) && u > 0 && v > 0, "degenerate chart ", p.id);
+     return {std::max(u, v) / std::min(u, v), v > u ? 1 : 0};
+ }
+ 
+@@ -34,7 +35,7 @@
+     size_t count = 0;
+     double sum2 = 0, maximum = 0;
+     void add(const Row3d& delta) {
+-        METRIKO_CHECK(delta.allFinite(), "nonfinite deviation");
++        METRIKO_REQUIRE(delta.allFinite(), "nonfinite deviation");
+         ++count;
+         sum2 += delta.squaredNorm();
+         maximum = std::max(maximum, delta.norm());
+@@ -50,8 +51,9 @@
+     size_t warnings = 0, nearest_warnings = 0;
+ };
+ 
++template<class SiteT, class InspectT>
+ inline void project_sites(Quality& q, const ON_NurbsSurface& s, const detail::SurfaceTree& tree,
+-                          Eigen::Index sites, auto site, auto inspect) {
++                          Eigen::Index sites, SiteT site, InspectT inspect) {
+     // Dense checks scale quadratically in the refinement factor. Bound
+     // the projection workspace independently of chart size and density.
+     constexpr Eigen::Index batch_size = 16384;
+@@ -80,8 +82,9 @@
+     }
+ }
+ 
+-inline void assess_sites(Quality& q, const auto& chart, const ON_NurbsSurface& s,
+-                         const detail::SurfaceTree& tree, Eigen::Index sites, auto site,
++template<class ChartT, class SiteT>
++inline void assess_sites(Quality& q, const ChartT& chart, const ON_NurbsSurface& s,
++                         const detail::SurfaceTree& tree, Eigen::Index sites, SiteT site,
+                          bool report = false) {
+     const auto& p = chart.patch;
+     project_sites(q, s, tree, sites, site, [&](Eigen::Index i, const Row3d& n, double closest) {
+@@ -97,7 +100,8 @@
+ // Compare at identical parent coordinates, even when the knot counts
+ // change. Check the source triangles too, since nearest distance alone
+ // can select the wrong sheet in a narrow gap.
+-inline void assess(Quality& q, const auto& chart, const ON_NurbsSurface& s, const detail::SurfaceTree& tree,
++template<class ChartT>
++inline void assess(Quality& q, const ChartT& chart, const ON_NurbsSurface& s, const detail::SurfaceTree& tree,
+                    int density, bool report = false) {
+     const auto& p = chart.patch;
+     auto check = [&](const Row2d& uv, const Row3d& target) {
+@@ -132,7 +136,7 @@
+                 const double t = 0.5 * (fit.Knot(d, k + degree - 1) + fit.Knot(d, k + degree));
+                 return ON_NurbsSpanIndex(order, parent.CVCount(d), parent.Knot(d), t, 0, 0);
+             };
+-            if (prior.contains({owner(0, i), owner(1, j)}))
++            if (prior.count({owner(0, i), owner(1, j)}))
+                 continue;
+             if (pass == max_passes)
+                 return false;
+@@ -295,7 +299,7 @@
+         }
+     }
+     if (result.axis >= 0) {
+-        METRIKO_CHECK(best.IsValid(), "invalid replacement surface");
++        METRIKO_REQUIRE(best.IsValid(), "invalid replacement surface");
+         surface = std::move(best);
+     }
+     std::cout << "recut patch=" << chart.patch.id << " stretch=" << stretch(chart).ratio
+--- a/example/nurbs/regions.h
++++ b/example/nurbs/regions.h
+@@ -36,8 +36,8 @@
+     std::set<int> shared;
+     size_t contacts = 0;
+     for (auto arc : b) {
+-        contacts += vertices.contains(start(mesh, arc));
+-        if (!edges.contains(arc.edge))
++        contacts += vertices.count(start(mesh, arc));
++        if (!edges.count(arc.edge))
+             continue;
+         if (mesh.segments[arc.edge].sharp)
+             return {};
+@@ -49,11 +49,11 @@
+     for (const auto* loop : {&a, &b}) {
+         size_t n = loop->size();
+         for (size_t i = 0; i < n; ++i) {
+-            if (!shared.contains((*loop)[i].edge) || shared.contains((*loop)[(i + 1) % n].edge))
++            if (!shared.count((*loop)[i].edge) || shared.count((*loop)[(i + 1) % n].edge))
+                 continue;
+             for (size_t j = 1; j < n; ++j) {
+                 const auto arc = (*loop)[(i + j) % n];
+-                if (shared.contains(arc.edge))
++                if (shared.count(arc.edge))
+                     break;
+                 out.push_back(arc);
+             }
+@@ -208,7 +208,7 @@
+             for (size_t i = 1; i < stops.size(); ++i)
+                 for (int j = stops[i - 1]; j < stops[i]; ++j)
+                     ends.push_back(j + 1 == stops[i] ? lengths[i]
+-                                                     : std::lerp(lengths[i - 1], lengths[i], fractions[j]));
++                                                     : lengths[i - 1] + fractions[j] * (lengths[i] - lengths[i - 1]));
+             if (reverse) {
+                 ends.pop_back();
+                 std::reverse(ends.begin(), ends.end());
+@@ -300,7 +300,7 @@
+     auto separated = [&](const auto& a, const auto& b) {
+         for (size_t i = 0; i < a.size(); ++i) {
+             const Row3d inward = axis.cross(a[(i + 1) % a.size()] - a[i]);
+-            if (rg::all_of(b, [&](const Row3d& p) { return inward.dot(p - a[i]) < 0; }))
++            if (std::all_of(b.begin(), b.end(), [&](const Row3d& p) { return inward.dot(p - a[i]) < 0; }))
+                 return true;
+         }
+         return false;
+@@ -471,8 +471,9 @@
+ 
+ // Merge only disjoint neighbors during one pass. Rebuild adjacency
+ // after each pass so a new proposal sees all shared intervals at once.
++template<class AcceptT>
+ inline void merge_neighbors(const Layout& mesh, vec<Face>& faces, double limit, bool independent,
+-                            auto accept) {
++                            AcceptT accept) {
+     for (;;) {
+         vec<int> owner(mesh.segments.size(), -1);
+         std::map<feature::Side, double> shared;
+@@ -508,7 +509,7 @@
+         }
+         if (!changed)
+             break;
+-        std::erase_if(faces, [](const Face& f) { return f.sources.empty(); });
++        faces.erase(std::remove_if(faces.begin(), faces.end(), [](const Face& f) { return f.sources.empty(); }), faces.end());
+     }
+ }
+ 
+@@ -531,7 +532,8 @@
+ // Preserve the initial layout as a fallback. Changing a trim map
+ // can change the Coons interior, so recertify against source
+ // triangles rather than comparing controls at unrelated UVs.
+-inline void simplify(const Layout& mesh, vec<Face>& faces, double limit, auto accept) {
++template<class AcceptT>
++inline void simplify(const Layout& mesh, vec<Face>& faces, double limit, AcceptT accept) {
+     constexpr int single_span = order * order;
+     for (auto& face : faces) {
+         if (face.controls() <= single_span)
+@@ -574,7 +576,7 @@
+                 if (ends.empty())
+                     offset += a.length;
+                 const double to = param(ends.empty() ? double(offset) / total : ends.at(index));
+-                METRIKO_CHECK(side < 2 ? to > from : to < from, "collapsed trim");
++                METRIKO_REQUIRE(side < 2 ? to > from : to < from, "collapsed trim");
+                 for (int i = 1; i < s.KnotCount(d); ++i) {
+                     double lo = std::max(std::min(from, to), s.Knot(d, i - 1));
+                     double hi = std::min(std::max(from, to), s.Knot(d, i));
+@@ -597,9 +599,8 @@
+         }
+     }
+     for (size_t i = 0; i < uses.size(); ++i)
+-        METRIKO_CHECK(mesh.segments[i].boundary ? uses[i][0] + uses[i][1] == 1
+-                                                : uses[i][0] == uses[i][1] && (uses[i][0] || !mesh.segments[i].sharp),
+-                      "unpaired or lost feature segment {}", i);
++        METRIKO_REQUIRE(mesh.segments[i].boundary ? uses[i][0] + uses[i][1] == 1
++                                                : uses[i][0] == uses[i][1] && (uses[i][0] || !mesh.segments[i].sharp), "unpaired or lost feature segment ", i);
+     return gap;
+ }
+ } // namespace metriko::nurbs::region
+--- a/example/nurbs/regularity.h
++++ b/example/nurbs/regularity.h
+@@ -21,13 +21,15 @@
+     return order * int(std::ceil(1 / width));
+ }
+ 
+-inline size_t fit_samples(const auto& chart, const ON_NurbsSurface& s) {
++template<class ChartT>
++inline size_t fit_samples(const ChartT& chart, const ON_NurbsSurface& s) {
+     return size_t(chart.patch.extent(0)) * chart.patch.extent(1) * fit_density(s, 0) * fit_density(s, 1);
+ }
+ 
+ // Dense Cartesian sampling and a fixed perimeter leave a tensor product
+ // least-squares system for the interior correction. Factor each axis once.
+-inline ON_NurbsSurface refit(const auto& chart, const ON_NurbsSurface& seed) {
++template<class ChartT>
++inline ON_NurbsSurface refit(const ChartT& chart, const ON_NurbsSurface& seed) {
+     const int density[] = {fit_density(seed, 0), fit_density(seed, 1)};
+     const auto site = [&](int i, int d) { return (i + 0.5) / density[d]; };
+     auto basis = [&](int d) {
+@@ -111,7 +113,8 @@
+ 
+ using UncertainSpans = std::set<std::pair<int, int>>;
+ 
+-inline void for_each_span(const ON_NurbsSurface& s, auto visit) {
++template<class VisitT>
++inline void for_each_span(const ON_NurbsSurface& s, VisitT visit) {
+     METRIKO_CHECK(s.Dimension() == 3 && !s.IsRational() && s.Order(0) == order && s.Order(1) == order);
+     for (int i = 0; i < s.CVCount(0) - degree; ++i) {
+         if (s.Knot(0, i + degree) <= s.Knot(0, i + degree - 1))
+@@ -190,14 +193,15 @@
+             METRIKO_CHECK(initial.GetCV(a, b, origin) && s.GetCV(a, b, current));
+             auto delta = current - origin + grad[i][j] * (missing / norm2);
+             const double length = delta.Length();
+-            METRIKO_CHECK(std::isfinite(length), "nonfinite area correction");
++            METRIKO_REQUIRE(std::isfinite(length), "nonfinite area correction");
+             if (length > limit)
+                 delta *= limit / length;
+             METRIKO_CHECK(s.SetCV(a, b, origin + delta));
+         }
+ }
+ 
+-inline vec<Site> sample_sites(const auto& chart, int resolution) {
++template<class ChartT>
++inline vec<Site> sample_sites(const ChartT& chart, int resolution) {
+     vec<Site> sites;
+     for (int i = 0; i < chart.patch.extent(0) * resolution; ++i)
+         for (int j = 0; j < chart.patch.extent(1) * resolution; ++j) {
+@@ -209,7 +213,7 @@
+ }
+ 
+ inline size_t opposed(const ON_NurbsSurface& s, const vec<Site>& sites) {
+-    return rg::count_if(sites, [&](const auto& site) {
++    return std::count_if(sites.begin(), sites.end(), [&](const auto& site) {
+         ON_3dVector du, dv;
+         return !(orientation(s, site, du, dv) > 0);
+     });
+@@ -231,14 +235,15 @@
+             const double d = x.DistanceTo(y);
+             METRIKO_CHECK(std::isfinite(d));
+             if (!i || !j || i + 1 == a.CVCount(0) || j + 1 == a.CVCount(1))
+-                METRIKO_CHECK(!(d > 0), "shared boundary moved");
++                METRIKO_REQUIRE(!(d > 0), "shared boundary moved");
+             maximum = std::max(maximum, d);
+         }
+     }
+     return maximum;
+ }
+ 
+-inline ON_NurbsSurface regularize(const auto& chart, const ON_NurbsSurface& seed, double limit,
++template<class ChartT>
++inline ON_NurbsSurface regularize(const ChartT& chart, const ON_NurbsSurface& seed, double limit,
+                                   Regularity& before, Regularity& after) {
+     // Distinct midpoint lattices for active constraints, acceptance and
+     // the independent mesh report. Test the entire span for regularity.
+@@ -260,11 +265,11 @@
+         // neighbors because their supports may overlap the restored CVs.
+         auto uncertain = uncertified(trial);
+         constexpr int max_repairs = 4;
+-        for (int pass = 0; !rg::includes(bad, uncertain); ++pass) {
++        for (int pass = 0; !std::includes(bad.begin(), bad.end(), uncertain.begin(), uncertain.end()); ++pass) {
+             if (pass == max_repairs)
+                 return;
+             for (auto span : uncertain) {
+-                if (bad.contains(span))
++                if (bad.count(span))
+                     continue;
+                 for (int i = span.first; i <= span.first + degree; ++i)
+                     for (int j = span.second; j <= span.second + degree; ++j) {
+--- a/example/nurbs/repartition.h
++++ b/example/nurbs/repartition.h
+@@ -33,7 +33,7 @@
+ }
+ 
+ inline bool smooth_arc(const Patch& p, const Trace& a, const Patch& q, const Trace& b) {
+-    constexpr double crease_cosine = std::numbers::sqrt2 / 2; // 45 degrees
++    const double crease_cosine = std::sqrt(0.5); // 45 degrees
+     for (size_t k = 1; k < a.indices.size(); ++k) {
+         const Row3d x = incident_normal(p, a.indices[k - 1], a.indices[k]);
+         const Row3d y = incident_normal(q, b.indices[k - 1], b.indices[k]);
+@@ -92,9 +92,9 @@
+                 const auto f = p.idx.row(i);
+                 for (int j = 0; j < 3; ++j) {
+                     const int a = f[j], b = f[(j + 1) % 3];
+-                    if (boundary.contains(a) && !displaced.contains(a) && a != start && a != end)
++                    if (boundary.count(a) && !displaced.count(a) && a != start && a != end)
+                         valid = false;
+-                    if (displaced.contains(a) || displaced.contains(b))
++                    if (displaced.count(a) || displaced.count(b))
+                         continue;
+                     rim[a].push_back(b);
+                     rim[b].push_back(a);
+@@ -102,7 +102,7 @@
+             }
+             // A simple path with at least one new vertex must join the
+             // fixed ends without touching another boundary or junction.
+-            if (!valid || rim.size() < 3 || !rim.contains(start) || !rim.contains(end) ||
++            if (!valid || rim.size() < 3 || !rim.count(start) || !rim.count(end) ||
+                 rim.at(start).size() != 1 || rim.at(end).size() != 1)
+                 continue;
+             vec<int> path{start};
+--- a/example/triangle_obj.h
++++ b/example/triangle_obj.h
+@@ -11,7 +11,7 @@
+ // The example and regression fixtures only need positions and triangular faces.
+ inline void read_triangle_obj(const char* path, MatXd& V, MatXi& F) {
+     std::ifstream file(path);
+-    METRIKO_CHECK(file, "cannot open {}", path);
++    METRIKO_REQUIRE(file, "cannot open ", path);
+     vec<Row3d> vertices;
+     vec<Row3i> faces;
+     std::string line, kind;
+@@ -22,14 +22,13 @@
+         if (!(in >> kind)) continue;
+         if (kind == "v") {
+             Row3d v;
+-            METRIKO_CHECK((in >> v.x() >> v.y() >> v.z()) && v.allFinite(),
+-                          "{}:{} invalid vertex", path, line_number);
++            METRIKO_REQUIRE((in >> v.x() >> v.y() >> v.z()) && v.allFinite(), path, ":", line_number, " invalid vertex");
+             vertices.push_back(v);
+         } else if (kind == "f") {
+             Row3i face;
+             for (int j = 0; j < 3; ++j) {
+                 int index;
+-                METRIKO_CHECK(in >> index && index != 0, "{}:{} invalid face", path, line_number);
++                METRIKO_REQUIRE(in >> index && index != 0, path, ":", line_number, " invalid face");
+                 if (in.peek() == '/') {
+                     std::string attributes;
+                     in >> attributes;
+@@ -37,11 +36,11 @@
+                 face[j] = index < 0 ? static_cast<int>(vertices.size()) + index : index - 1;
+             }
+             in >> std::ws;
+-            METRIKO_CHECK(in.eof() || in.peek() == '#', "{}:{} expected triangles", path, line_number);
++            METRIKO_REQUIRE(in.eof() || in.peek() == '#', path, ":", line_number, " expected triangles");
+             faces.push_back(face);
+         }
+     }
+-    METRIKO_CHECK(!file.bad() && !vertices.empty() && !faces.empty(), "cannot read mesh {}", path);
++    METRIKO_REQUIRE(!file.bad() && !vertices.empty() && !faces.empty(), "cannot read mesh ", path);
+     V.resize(vertices.size(), 3);
+     F.resize(faces.size(), 3);
+     for (int i = 0; i < V.rows(); ++i) V.row(i) = vertices[i];
+--- a/include/metriko/common/loop.h
++++ b/include/metriko/common/loop.h
+@@ -51,15 +51,15 @@
+ // the shortest path from corner a to corner b inside the loop (empty when there is no way through). it bends
+ // only at corners that are not convex, and there it is pushed inside by `hair` so that it touches no boundary
+ inline vec<complex> shortest_path_in_loop(const vec<complex>& loop, int a, int b, double hair) {
+-    vec idx = {a, b};
+-    vec pts = {loop[a], loop[b]};
++    std::vector idx = {a, b};
++    std::vector pts = {loop[a], loop[b]};
+     if (loop_sees(loop, pts[0], pts[1], a, b)) return pts;
+     for (int i = 0; i < loop.size(); ++i)
+         if (i != a && i != b && loop_turn(loop, i) < 1e-6) { idx.push_back(i); pts.push_back(loop[i] + loop_inward(loop, i) * hair); }
+ 
+     const int m = idx.size();
+-    vec dist(m, std::numeric_limits<double>::infinity());
+-    vec from(m, -1);
++    std::vector dist(m, std::numeric_limits<double>::infinity());
++    std::vector from(m, -1);
+     std::priority_queue<std::pair<double, int>, vec<std::pair<double, int>>, std::greater<>> pq;
+     dist[0] = 0;
+     pq.emplace(0., 0);
+@@ -79,7 +79,7 @@
+ 
+     vec<complex> path;
+     for (int v = 1; v != -1; v = from[v]) path.push_back(pts[v]);
+-    return path | vw::reverse | rg::to<vec<complex>>();
++    return vec<complex>(path.rbegin(), path.rend());
+ }
+ }
+ #endif
+--- a/include/metriko/common/surface_tree.h
++++ b/include/metriko/common/surface_tree.h
+@@ -92,14 +92,14 @@
+ 
+ public:
+     SurfaceTree(const MatXd& V, const MatXi& F) : triangles(F.rows()), order(F.rows()) {
+-        METRIKO_CHECK(F.rows() > 0, "empty projection surface");
++        METRIKO_REQUIRE(F.rows() > 0, "empty projection surface");
+         for (int f = 0; f < F.rows(); ++f) {
+             auto& t = triangles[f];
+             t.a = V.row(F(f, 0));
+             t.b = V.row(F(f, 1));
+             t.c = V.row(F(f, 2));
+             t.normal = (t.b - t.a).cross(t.c - t.a);
+-            METRIKO_CHECK(t.normal.squaredNorm() > 0, "degenerate triangle {}", f);
++            METRIKO_REQUIRE(t.normal.squaredNorm() > 0, "degenerate triangle ", f);
+             t.normal.normalize();
+             t.box.extend(t.a.transpose()).extend(t.b.transpose()).extend(t.c.transpose());
+             order[f] = f;
+@@ -115,7 +115,7 @@
+         for (int i = 0; i < queries.rows(); ++i) {
+             Hit hit;
+             visit(0, queries.row(i), hit);
+-            METRIKO_CHECK(hit.face >= 0, "invalid projection at vertex {}", i);
++            METRIKO_REQUIRE(hit.face >= 0, "invalid projection at vertex ", i);
+             faces(i) = hit.face;
+             points.row(i) = hit.point;
+         }
+--- a/include/metriko/common/typedef.h
++++ b/include/metriko/common/typedef.h
+@@ -12,18 +12,18 @@
+ #include <cassert>
+ #include <cmath>
+ #include <complex>
+-#include <format>
+ #include <functional>
++#include <iostream>
+ #include <iterator>
+ #include <limits>
+ #include <memory>
+-#include <numbers>
+ #include <numeric>
+ #include <optional>
+ #include <queue>
+-#include <ranges>
+ #include <set>
++#include <sstream>
+ #include <stack>
++#include <string>
+ #include <stdexcept>
+ #include <tuple>
+ #include <unordered_map>
+@@ -34,11 +34,26 @@
+ #include <Eigen/Dense>
+ #include <Eigen/Sparse>
+ 
+-#define METRIKO_FAIL(...) throw std::runtime_error(std::format(__VA_ARGS__))
+-#define METRIKO_CHECK(cond, ...) do { if (!(cond)) { __VA_OPT__(METRIKO_FAIL(__VA_ARGS__);) METRIKO_FAIL("{}", #cond); } } while (0)
++namespace metriko::detail {
++template<class Range, class Key>
++bool contains(const Range& items, const Key& key) {
++    return std::find(items.begin(), items.end(), key) != items.end();
++}
++
++template<class... Args>
++std::string message(const Args&... args) {
++    std::ostringstream out;
++    (out << ... << args);
++    return out.str();
++}
++}
++
++#define METRIKO_FAIL(...) throw std::runtime_error(::metriko::detail::message(__VA_ARGS__))
++#define METRIKO_REQUIRE(cond, ...) do { if (!(cond)) METRIKO_FAIL(__VA_ARGS__); } while (false)
++#define METRIKO_CHECK(cond) METRIKO_REQUIRE(cond, #cond)
+ 
+ namespace metriko {
+-constexpr double PI = std::numbers::pi;
++constexpr double PI = 3.14159265358979323846;
+ constexpr double TwoPI = 2 * PI;
+ constexpr double EPS = 1e-9;
+ using complex = std::complex<double>;
+@@ -66,8 +81,6 @@
+ using MatX3d = Eigen::Matrix<double, Eigen::Dynamic, 3, Eigen::RowMajor>;
+ using MatX3i = Eigen::Matrix<int,    Eigen::Dynamic, 3, Eigen::RowMajor>;
+ 
+-namespace rg = std::ranges;
+-namespace vw = std::views;
+ template <class T> using vec = std::vector<T>;
+ template <class T, size_t N> using arr = std::array<T, N>;
+ template <class S, class T, class... Rest> using umap = std::unordered_map<S, T, Rest...>;
+--- a/include/metriko/common/utilities.h
++++ b/include/metriko/common/utilities.h
+@@ -13,6 +13,8 @@
+ namespace metriko {
+ template<class... Ts>
+ struct overloaded : Ts... { using Ts::operator()...; };
++template<class... Ts>
++overloaded(Ts...) -> overloaded<Ts...>;
+ 
+ constexpr auto circular_prev = [](auto& c, auto it) { return it == c.begin() ? std::prev(c.end()) : std::prev(it); };
+ constexpr auto circular_next = [](auto& c, auto it) { auto n = std::next(it); return n == c.end() ? c.begin() : n; };
+@@ -49,7 +51,7 @@
+     const complex a
+ ) {
+     double l = abs(a);
+-    METRIKO_CHECK(l > 0, "normalize of a zero vector");
++    METRIKO_REQUIRE(l > 0, "normalize of a zero vector");
+     return a / l;
+ }
+ 
+@@ -74,15 +76,12 @@
+     int max_y;
+ };
+ 
+-inline minmax_int get_minmax_int(vec<complex> uvs) {
+-    auto xs = vw::transform(uvs, [](complex uv) { return uv.real(); });
+-    auto ys = vw::transform(uvs, [](complex uv) { return uv.imag(); });
+-    return minmax_int{
+-        .min_x = static_cast<int>(std::floor(rg::min(xs))),
+-        .min_y = static_cast<int>(std::floor(rg::min(ys))),
+-        .max_x = static_cast<int>(std::ceil(rg::max(xs))),
+-        .max_y = static_cast<int>(std::ceil(rg::max(ys)))
+-    };
++inline minmax_int get_minmax_int(const vec<complex>& uvs) {
++    METRIKO_REQUIRE(!uvs.empty(), "empty UV polygon");
++    const auto x = std::minmax_element(uvs.begin(), uvs.end(), [](complex a, complex b) { return a.real() < b.real(); });
++    const auto y = std::minmax_element(uvs.begin(), uvs.end(), [](complex a, complex b) { return a.imag() < b.imag(); });
++    return {static_cast<int>(std::floor(x.first->real())), static_cast<int>(std::floor(y.first->imag())),
++            static_cast<int>(std::ceil(x.second->real())), static_cast<int>(std::ceil(y.second->imag()))};
+ };
+ 
+ inline complex calc_coefficient(
+@@ -95,7 +94,7 @@
+     auto v2  = pt2 - ori;
+     auto dif = tgt - ori;
+     auto det = cross(v1, v2);
+-    METRIKO_CHECK(det != 0, "degenerate uv triangle");
++    METRIKO_REQUIRE(det != 0, "degenerate uv triangle");
+     return {cross(dif, v2) / det, cross(v1, dif) / det};
+ }
+ 
+--- a/include/metriko/hmesh/hmesh.h
++++ b/include/metriko/hmesh/hmesh.h
+@@ -29,6 +29,7 @@
+     int id = -1;
+     Hmesh* m;
+     bool operator==(const Elem &rhs) const { return id == rhs.id; }
++    bool operator!=(const Elem& rhs) const { return !(*this == rhs); }
+ };
+ 
+ struct Face : Elem {
+@@ -181,6 +182,7 @@
+     AdjBase(Half h, bool ccw) : h(h), bgn(false), ccw(ccw) { }
+     Half operator*() const { return h; }
+     bool operator==(const AdjBase& a) const { return bgn && h.id == a.h.id; }
++    bool operator!=(const AdjBase& rhs) const { return !(*this == rhs); }
+ };
+ 
+ struct AdjVH : AdjBase {
+@@ -299,8 +301,8 @@
+ inline AdjIter<AdjFH> Face::adjHalfs(bool ccw) const { return {m, m->face2half[id], ccw}; }
+ inline AdjIter<AdjLH> Loop::adjHalfs(bool ccw) const { return {m, m->loop2half[id], ccw}; }
+ inline AdjIter<AdjVC> Vert::adjCrnrs(bool ccw) const { return {m, m->vert2half[id], ccw}; }
+-inline AdjIter<AdjVH> Vert::adjHalfs(Half h, bool ccw) const { METRIKO_CHECK(h.tail().id == id, "half {} is not on vert {}", h.id, id); return {m, h.id, ccw}; }
+-inline AdjIter<AdjFH> Face::adjHalfs(Half h, bool ccw) const { METRIKO_CHECK(h.face().id == id, "half {} is not on face {}", h.id, id); return {m, h.id, ccw}; }
++inline AdjIter<AdjVH> Vert::adjHalfs(Half h, bool ccw) const { METRIKO_REQUIRE(h.tail().id == id, "half ", h.id, " is not on vert ", id); return {m, h.id, ccw}; }
++inline AdjIter<AdjFH> Face::adjHalfs(Half h, bool ccw) const { METRIKO_REQUIRE(h.face().id == id, "half ", h.id, " is not on face ", id); return {m, h.id, ccw}; }
+ 
+ inline void dcel(
+     const VecXi &D,
+@@ -365,8 +367,7 @@
+ 
+ inline void build_edge_topology(const MatXd& V, const MatXi& F,
+                                 MatXi& edge2vert, MatXi& face2edge, MatXi& edge2face) {
+-    METRIKO_CHECK(V.cols() == 3 && V.rows() > 0 && F.cols() == 3 && F.rows() > 0,
+-                  "expected a nonempty triangle mesh");
++    METRIKO_REQUIRE(V.cols() == 3 && V.rows() > 0 && F.cols() == 3 && F.rows() > 0, "expected a nonempty triangle mesh");
+     // The DCEL numbers each edge from the smaller vertex to the larger one.
+     // Keep the two incident faces in that same directed order, including cuts.
+     using Endpoints = std::pair<int, int>;
+@@ -375,12 +376,12 @@
+     for (int f = 0; f < F.rows(); ++f) {
+         for (int j = 0; j < 3; ++j) {
+             const int a = F(f, j), b = F(f, (j + 1) % 3);
+-            METRIKO_CHECK(a >= 0 && a < V.rows() && a != b, "invalid triangle {}", f);
++            METRIKO_REQUIRE(a >= 0 && a < V.rows() && a != b, "invalid triangle ", f);
+             used[a] = true;
+             ids.try_emplace(std::minmax(a, b));
+         }
+     }
+-    METRIKO_CHECK(rg::all_of(used, std::identity{}), "unreferenced vertex");
++    METRIKO_REQUIRE(std::all_of(used.begin(), used.end(), [](bool value) { return value; }), "unreferenced vertex");
+     edge2vert.resize(ids.size(), 2);
+     int next_id = 0;
+     for (auto& [ends, id] : ids) {
+@@ -394,7 +395,7 @@
+             const int a = F(f, j), b = F(f, (j + 1) % 3);
+             const int e = ids.at(std::minmax(a, b));
+             int& side = edge2face(e, a > b);
+-            METRIKO_CHECK(side < 0, "nonmanifold or inconsistently oriented edge {}-{}", a, b);
++            METRIKO_REQUIRE(side < 0, "nonmanifold or inconsistently oriented edge ", a, "-", b);
+             side = f;
+             face2edge(f, j) = e;
+         }
+--- a/include/metriko/hmesh/hmflat.h
++++ b/include/metriko/hmesh/hmflat.h
+@@ -24,7 +24,7 @@
+ 
+ inline complex flat_uv(const HmFlat& c, Vert v) {
+     auto vs = c.f.verts();
+-    return c.uv[rg::find(vs, v) - vs.begin()];
++    return c.uv[std::find(vs.begin(), vs.end(), v) - vs.begin()];
+ }
+ 
+ inline complex flat_uv(const HmFlat& c, const HmLoc& loc) {
+@@ -37,7 +37,7 @@
+             auto w = calc_coefficient(f.to_local(a.pos()), f.to_local(b.pos()), f.to_local(d.pos()), l.xy);
+             return c.uv[0] + (c.uv[1] - c.uv[0]) * w.real() + (c.uv[2] - c.uv[0]) * w.imag();
+         },
+-        [&](const auto& l) -> complex { METRIKO_FAIL("{} has no uv", loc_str(l)); },
++        [&](const auto& l) -> complex { METRIKO_FAIL(loc_str(l), " has no uv"); },
+     }, loc);
+ }
+ 
+@@ -52,7 +52,7 @@
+ 
+ 
+ inline vec<HmFlat> flat_around(const HmFlat& c, Vert v, Face stop, bool ccw = true) {
+-    vec res = {c};
++    std::vector res = {c};
+     Half h = try_get_crnr(*c.f.m, v.id, c.f.id).value().half().prev();   // the half of f leaving v
+     Half p = h;
+     for (Half g: v.adjHalfs(h, ccw)) {
+@@ -102,12 +102,12 @@
+     };
+ 
+     auto enter = [&](const HmLoc& loc, complex u, Face stop) {
+-        vec fan = {c};
++        std::vector fan = {c};
+         if (auto* e = std::get_if<HmLocOnE>(&loc)) fan.push_back(flat_across(c, c.f.m->edges[e->id]));
+         if (auto* v = std::get_if<HmLocOnV>(&loc)) fan = flat_around(c, c.f.m->verts[v->id], stop);
+         auto step = u + (q - u) * 1e-6;
+         if (dist(fan[0], step) > 0) return fan[0];
+-        return *rg::max_element(fan, {}, [&](const HmFlat& c) { return dist(c, step); });
++        return *std::max_element(fan.begin(), fan.end(), [&](const HmFlat& a, const HmFlat& b) { return dist(a, step) < dist(b, step); });
+     };
+ 
+     vec<HmLoc> path;
+--- a/include/metriko/hmesh/hmloc.h
++++ b/include/metriko/hmesh/hmloc.h
+@@ -7,17 +7,16 @@
+ //
+ #ifndef METRIKO_HMLOC_H
+ #define METRIKO_HMLOC_H
+-#include <format>
+ #include "metriko/common/utilities.h"
+ #include "metriko/hmesh/hmesh.h"
+ 
+ namespace metriko {
+-struct HmLocOnV { int id;             bool operator==(const HmLocOnV&) const = default; };
+-struct HmLocOnC { int id;             bool operator==(const HmLocOnC&) const = default; };
+-struct HmLocOnE { int id; double r;   bool operator==(const HmLocOnE&) const = default; };
+-struct HmLocOnH { int id; double r;   bool operator==(const HmLocOnH&) const = default; };
+-struct HmLocOnF { int id; complex xy; bool operator==(const HmLocOnF&) const = default; };
+-struct HmLocOnP { int id; complex uv; bool operator==(const HmLocOnP&) const = default; }; // parameter space coord in face
++struct HmLocOnV { int id;             bool operator==(const HmLocOnV& other) const { return id == other.id; } bool operator!=(const HmLocOnV& rhs) const { return !(*this == rhs); } };
++struct HmLocOnC { int id;             bool operator==(const HmLocOnC& other) const { return id == other.id; } bool operator!=(const HmLocOnC& rhs) const { return !(*this == rhs); } };
++struct HmLocOnE { int id; double r;   bool operator==(const HmLocOnE& other) const { return id == other.id && r == other.r; } bool operator!=(const HmLocOnE& rhs) const { return !(*this == rhs); } };
++struct HmLocOnH { int id; double r;   bool operator==(const HmLocOnH& other) const { return id == other.id && r == other.r; } bool operator!=(const HmLocOnH& rhs) const { return !(*this == rhs); } };
++struct HmLocOnF { int id; complex xy; bool operator==(const HmLocOnF& other) const { return id == other.id && xy == other.xy; } bool operator!=(const HmLocOnF& rhs) const { return !(*this == rhs); } };
++struct HmLocOnP { int id; complex uv; bool operator==(const HmLocOnP& other) const { return id == other.id && uv == other.uv; } bool operator!=(const HmLocOnP& rhs) const { return !(*this == rhs); } }; // parameter space coord in face
+ 
+ using HmLoc = std::variant<HmLocOnV, HmLocOnE, HmLocOnF, HmLocOnH, HmLocOnC, HmLocOnP>;
+ 
+@@ -76,7 +75,7 @@
+         [&](const HmLocOnF& l) { out.push_back(l.id); },
+         [&](const auto&) { },
+     }, loc);
+-    std::erase(out, -1);
++    out.erase(std::remove(out.begin(), out.end(), -1), out.end());
+     return out;
+ }
+ 
+@@ -163,17 +162,18 @@
+ }
+ 
+ inline bool is_in_star(Vert v, const HmLoc& loc) {
+-    return rg::any_of(v.adjHalfs(), [&](Half h) { return is_in_face(h.face(), loc); });
++    for (Half h : v.adjHalfs()) if (is_in_face(h.face(), loc)) return true;
++    return false;
+ }
+ 
+ inline auto loc_str(const HmLoc& l) {
+     return std::visit(overloaded{
+-        [](const HmLocOnV& v){ return std::format("V(id={})", v.id); },
+-        [](const HmLocOnC& c){ return std::format("C(id={})", c.id); },
+-        [](const HmLocOnE& e){ return std::format("E(id={}, r={})", e.id, e.r); },
+-        [](const HmLocOnH& h){ return std::format("H(id={}, r={})", h.id, h.r); },
+-        [](const HmLocOnF& f){ return std::format("F(id={}, xy=({},{}))", f.id, f.xy.real(), f.xy.imag()); },
+-        [](const HmLocOnP& p){ return std::format("P(id={}, uv=({},{}))", p.id, p.uv.real(), p.uv.imag()); },
++        [](const HmLocOnV& v){ return metriko::detail::message("V(id=", v.id, ")"); },
++        [](const HmLocOnC& c){ return metriko::detail::message("C(id=", c.id, ")"); },
++        [](const HmLocOnE& e){ return metriko::detail::message("E(id=", e.id, ", r=", e.r, ")"); },
++        [](const HmLocOnH& h){ return metriko::detail::message("H(id=", h.id, ", r=", h.r, ")"); },
++        [](const HmLocOnF& f){ return metriko::detail::message("F(id=", f.id, ", xy=(", f.xy.real(), ",", f.xy.imag(), "))"); },
++        [](const HmLocOnP& p){ return metriko::detail::message("P(id=", p.id, ", uv=(", p.uv.real(), ",", p.uv.imag(), "))"); },
+     }, l);
+ }
+ 
+@@ -182,7 +182,7 @@
+         [&](const HmLocOnC& l) -> Face { return hm.crnrs[l.id].face(); },
+         [&](const HmLocOnH& l) -> Face { return hm.halfs[l.id].face(); },
+         [&](const HmLocOnP& l) -> Face { return hm.faces[l.id]; },
+-        [&](const auto& _)     -> Face { METRIKO_FAIL("{} has no chart", loc_str(loc)); },
++        [&](const auto& _)     -> Face { METRIKO_FAIL(loc_str(loc), " has no chart"); },
+     }, loc);
+ }
+ 
+@@ -199,7 +199,7 @@
+         [&](const HmLocOnC& l) -> complex { return hm.crnrs[l.id].uv(); },
+         [&](const HmLocOnH& l) -> complex { return hm.halfs[l.id].uv(l.r); },
+         [&](const HmLocOnP& l) -> complex { return l.uv; },
+-        [&](const auto& _)     -> complex { METRIKO_FAIL("{} has no chart", loc_str(loc)); },
++        [&](const auto& _)     -> complex { METRIKO_FAIL(loc_str(loc), " has no chart"); },
+     }, loc);
+ }
+ }
+--- a/include/metriko/hmesh/hmray.h
++++ b/include/metriko/hmesh/hmray.h
+@@ -20,9 +20,9 @@
+     auto t = 0.;
+     if (!find_extended_intersection(a, b, o, o + d, s, t)) return std::nullopt;
+     if (t <= tol || s < -tol || s > 1 + tol) return std::nullopt;
+-    if (s < tol)     return HmLocOnC{.id = h.cr_t().id};
+-    if (s > 1 - tol) return HmLocOnC{.id = h.cr_h().id};
+-    return HmLocOnH{.id = h.id, .r = s};
++    if (s < tol)     return HmLocOnC{h.cr_t().id};
++    if (s > 1 - tol) return HmLocOnC{h.cr_h().id};
++    return HmLocOnH{h.id, s};
+ }
+ 
+ inline HmLoc find_ray_intersection(
+@@ -75,7 +75,7 @@
+                 auto uv2 = c1.prev().uv();
+                 if (is_points_into(uv0, uv1, uv2, uv0 + d, 0) && c1 != c) return {HmLocOnC{c1.id}, d};
+             }
+-            METRIKO_FAIL("no face around vert {} admits the ray direction", v.id);
++            METRIKO_FAIL("no face around vert ", v.id, " admits the ray direction");
+         },
+         [&](const HmLocOnH& l) -> std::pair<HmLoc, complex> {
+             auto h = hm.halfs[l.id].twin();
+--- a/include/metriko/igm/iterative_rounding/iter_rounding.h
++++ b/include/metriko/igm/iterative_rounding/iter_rounding.h
+@@ -23,8 +23,8 @@
+     template <class M>
+     bool same_pattern(const M &A) const {
+         return A.isCompressed()
+-            && std::ssize(outer) == A.outerSize() + 1
+-            && std::ssize(inner) == A.nonZeros()
++            && static_cast<Eigen::Index>(outer.size()) == A.outerSize() + 1
++            && static_cast<Eigen::Index>(inner.size()) == A.nonZeros()
+             && std::equal(outer.begin(), outer.end(), A.outerIndexPtr())
+             && std::equal(inner.begin(), inner.end(), A.innerIndexPtr());
+     }
+--- a/include/metriko/igm/iterative_rounding/iter_rounding_init.h
++++ b/include/metriko/igm/iterative_rounding/iter_rounding_init.h
+@@ -36,7 +36,7 @@
+ 
+             vec<TripD> T;
+ 
+-            for (const auto& [r, c, v]: nonzeros(G2)) T.emplace_back(r, c, -length * v);
++            for_each_nonzero(G2, [&](int r, int c, auto v) { T.emplace_back(r, c, -length * v); });
+             for (int i = 0; i < l1; i++) T.emplace_back(i, G2.cols() + i, 1.);
+             gInteg.setFromTriplets(T.begin(), T.end());
+ 
+@@ -102,11 +102,11 @@
+ 
+             vec<TripD> bmT;
+ 
+-            for (const auto& [r, c, v]: nonzeros(E)) bmT.emplace_back(r, c, v);
+-            for (const auto& [r, c, v]: nonzeros(constMat)) {
++            for_each_nonzero(E, [&](int r, int c, auto v) { bmT.emplace_back(r, c, v); });
++            for_each_nonzero(constMat, [&](int r, int c, auto v) {
+                 bmT.emplace_back(r + E.rows(), c, v);
+                 bmT.emplace_back(c, r + E.rows(), v);
+-            }
++            });
+ 
+             // the fixed values are constraints C x = v on a few variables only: write x = x0 + Z y, with Z the identity
+             // on the untouched variables and the (dense, small) kernel of C on the touched ones. E restricted to y is
+@@ -136,7 +136,7 @@
+             XF_Small << XSmall, F2;
+ 
+             vec<TripD> ueT;
+-            for (const auto& [r, c, v]: nonzeros(UFull)) ueT.emplace_back(r, c, v);
++            for_each_nonzero(UFull, [&](int r, int c, auto v) { ueT.emplace_back(r, c, v); });
+ 
+             for (int k = 0; k < F2.size(); k++)
+                 ueT.emplace_back(UFull.rows() + k, UFull.cols() + k, 1.);
+--- a/include/metriko/igm/parameterization.h
++++ b/include/metriko/igm/parameterization.h
+@@ -72,7 +72,7 @@
+             compute_he2transidx();
+             compute_he2matching();
+             nR = raw.nV + nT;
+-            nS = rg::count_if(raw.verts, [&](auto &v) { return is_inside_singular(v); });
++            nS = std::count_if(raw.verts.begin(), raw.verts.end(), [&](auto &v) { return is_inside_singular(v); });
+         }
+ 
+         void setup();
+--- a/include/metriko/igm/parameterization_setup.ipp
++++ b/include/metriko/igm/parameterization_setup.ipp
+@@ -18,8 +18,8 @@
+     inline void RosyParameterization::compute_he2transidx() {
+         he2transidx.resize(raw.nH);
+         he2transidx.setConstant(32767);
+-        vec valence(raw.nV, 0.);
+-        vec claimed(raw.nE, false);
++        std::vector valence(raw.nV, 0.);
++        std::vector claimed(raw.nE, false);
+ 
+         for (Edge e: raw.edges)
+             if (seam[e.id]) {
+@@ -115,7 +115,7 @@
+                     if (idcs[j] == v.id) mats[j] -= MatXi::Identity(N, N);
+                 }
+ 
+-                if (rg::any_of(mats, [](auto &m) { return m.cwiseAbs().maxCoeff() != 0; })) {
++                if (std::any_of(mats.begin(), mats.end(), [](auto &m) { return m.cwiseAbs().maxCoeff() != 0; })) {
+                     for (int j = 0; j < mats.size(); j++)
+                         assign_block(cT, mats[j], N * currConstraint, N * idcs[j]);
+                     currConstraint++;
+@@ -141,7 +141,7 @@
+         uncompress.setFromTriplets(buff.begin(), buff.end());
+ 
+         //----- indices to be integer (used for rounding on seams) -----
+-        const auto sv = rg::find_if(raw.verts, [&](Vert v) { return is_inside_singular(v); });
++        const auto sv = std::find_if(raw.verts.begin(), raw.verts.end(), [&](Vert v) { return is_inside_singular(v); });
+         const auto iV = sv == raw.verts.end() ? 0 : sv->id;
+         fixedIdcs   = VecXi::LinSpaced(n, n * iV, n * iV + n - 1);
+         integerIdcs = VecXi::LinSpaced(n * nT, n * raw.nV, n * (raw.nV + nT) - 1);
+@@ -149,7 +149,8 @@
+         //----- indices of singular (used for rounding on singulars before rounding on seams) -----
+         singularIdcs.resize(n * nS);
+         int c = 0;
+-        for (Vert v: raw.verts | vw::filter([&](auto& e) { return is_inside_singular(e); }) ) {
++        for (Vert v: raw.verts) {
++            if (!is_inside_singular(v)) continue;
+             for (int j = 0; j < n; j++) singularIdcs(c++) = n * v.id + j;
+         }
+     }
+--- a/include/metriko/layout.h
++++ b/include/metriko/layout.h
+@@ -68,7 +68,7 @@
+                     blocked.clear();
+                 }
+                 region = -1;
+-                if (rg::none_of(tm->thalfs, [](const Ehalf& h) { return h.id >= 0 && h.x == 0; })) {
++                if (std::none_of(tm->thalfs.begin(), tm->thalfs.end(), [](const Ehalf& h) { return h.id >= 0 && h.x == 0; })) {
+                     validate_collapse_done(*tm);
+                     return tm;
+                 }
+@@ -77,7 +77,7 @@
+             for (const auto& h : tm->thalfs) remember(h);
+         } catch (const std::runtime_error& error) {
+             if (region < 0) throw;
+-            std::println(stderr, "Metriko: retrying chart {} after {}", region, error.what());
++            std::cerr << "Metriko: retrying chart " << region << " after " << error.what() << '\n';
+         }
+         tm = std::make_unique<Emesh>(mg);
+         // A failed edge can itself have been introduced by a previous
+@@ -91,21 +91,21 @@
+         if (!balance) balance.emplace(*tm);
+         const bool all = attempt >= local_retries || blocked.empty();
+         for (const auto& h : tm->thalfs) {
+-            if (!h.cano || (!all && !blocked.contains(h.teid))) continue;
++            if (!h.cano || (!all && !blocked.count(h.teid))) continue;
+             balance->protect(x,h);
+         }
+-        METRIKO_CHECK(!all || x.minCoeff() >= 1, "incomplete positive interval cover");
++        METRIKO_REQUIRE(!all || x.minCoeff() >= 1, "incomplete positive interval cover");
+         validate_quantization(*tm, x);
+-        METRIKO_CHECK(compute_validation(mg, *tm, x), "invalid rebalanced intervals");
++        METRIKO_REQUIRE(compute_validation(mg, *tm, x), "invalid rebalanced intervals");
+     }
+ }
+ 
+ inline EmbeddedLayout embed_layout(const MatXd& V, const MatXi& F, double scale, bool calign) {
+-    METRIKO_CHECK(V.cols() == 3 && V.rows() > 0 && V.allFinite(), "invalid input vertices");
++    METRIKO_REQUIRE(V.cols() == 3 && V.rows() > 0 && V.allFinite(), "invalid input vertices");
+     const double unit = grid_unit(V, scale);
+-    METRIKO_CHECK(unit > 0 && std::isfinite(unit), "invalid mesh extent or grid scale");
++    METRIKO_REQUIRE(unit > 0 && std::isfinite(unit), "invalid mesh extent or grid scale");
+     auto hm   = std::make_unique<Hmesh>(MatXd(V / unit), F);
+-    METRIKO_CHECK(hm->nL == 0, "remeshing requires a closed mesh");
++    METRIKO_REQUIRE(hm->nL == 0, "remeshing requires a closed mesh");
+     auto rawf = FaceRosyField(*hm, 4, calign? FieldType::CurvatureAligned : FieldType::Smoothest);
+     auto seam = compute_seam(rawf);
+     auto cutm = compute_cut_mesh(*hm, seam);
+@@ -156,7 +156,7 @@
+     for (const auto& q : layout.tm->live_tquads()) {
+         auto [patch, faces] = tutte_chart(q.id, layout.hdata, *layout.hm_emb, *layout.tm);
+         for (int face : faces) {
+-            METRIKO_CHECK(!covered[face], "overlapping charts at triangle {}", face);
++            METRIKO_REQUIRE(!covered[face], "overlapping charts at triangle ", face);
+             covered[face] = true;
+         }
+         patch.pos *= layout.unit;
+@@ -164,15 +164,14 @@
+             for (int id : q.thids(side)) {
+                 const auto& h = layout.tm->thalfs[id];
+                 const int length = static_cast<int>(std::round(h.x));
+-                METRIKO_CHECK(length > 0 && std::abs(h.x - length) < EPS, "invalid arc length on edge {}", h.teid);
++                METRIKO_REQUIRE(length > 0 && std::abs(h.x - length) < EPS, "invalid arc length on edge ", h.teid);
+                 patch.sides[side].push_back({h.teid, length, !h.cano});
+             }
+         }
+-        METRIKO_CHECK(patch.extent(0) == patch.extent(2) && patch.extent(1) == patch.extent(3),
+-                      "nonrectangular chart {}", q.id);
++        METRIKO_REQUIRE(patch.extent(0) == patch.extent(2) && patch.extent(1) == patch.extent(3), "nonrectangular chart ", q.id);
+         patches.push_back(std::move(patch));
+     }
+-    METRIKO_CHECK(rg::all_of(covered, std::identity{}), "incomplete T-mesh coverage");
++    METRIKO_REQUIRE(std::all_of(covered.begin(), covered.end(), [](bool value) { return value; }), "incomplete T-mesh coverage");
+     return patches;
+ }
+ }
+--- a/include/metriko/lib.h
++++ b/include/metriko/lib.h
+@@ -1,6 +1,5 @@
+ #ifndef METRIKO_LIB_H
+ #define METRIKO_LIB_H
+-#include <expected>
+ #include "layout.h"
+ #include "metriko/tutte/tutte_slim.h"
+ #include "metriko/qex/sanitization.h"
+@@ -87,7 +86,25 @@
+     };
+ }
+ 
+-inline std::expected<RemeshResult, std::string> compute_quadrangulation(
++// Keep a single return type across language modes, including mixed-standard builds.
++class QuadrangulationResult {
++    std::variant<RemeshResult, std::string> result;
++public:
++    QuadrangulationResult(RemeshResult mesh) : result(std::move(mesh)) {}
++    explicit QuadrangulationResult(std::string error) : result(std::move(error)) {}
++
++    bool has_value() const noexcept { return std::holds_alternative<RemeshResult>(result); }
++    explicit operator bool() const noexcept { return has_value(); }
++    const std::string& error() const { return std::get<std::string>(result); }
++    const RemeshResult& value() const { return std::get<RemeshResult>(result); }
++    RemeshResult& value() { return std::get<RemeshResult>(result); }
++    const RemeshResult* operator->() const { return &value(); }
++    RemeshResult* operator->() { return &value(); }
++    const RemeshResult& operator*() const { return value(); }
++    RemeshResult& operator*() { return value(); }
++};
++
++inline QuadrangulationResult compute_quadrangulation(
+     const MatXd& V,
+     const MatXi& F,
+     const double s
+@@ -100,8 +117,8 @@
+             std::move(q.q_val)
+         };
+     }
+-    catch (const std::exception& ex) { return std::unexpected(ex.what()); }
+-    catch (...)                      { return std::unexpected("unknown error"); }
++    catch (const std::exception& ex) { return QuadrangulationResult(ex.what()); }
++    catch (...)                      { return QuadrangulationResult("unknown error"); }
+ }
+ }
+ #endif
+--- a/include/metriko/nvec/face_rosy_field.h
++++ b/include/metriko/nvec/face_rosy_field.h
+@@ -147,7 +147,8 @@
+ 
+     void computeSingular(const VecXd &effort) {
+         singular = VecXi::Ones(mesh.nV);
+-        for (auto v: mesh.verts | vw::filter([](auto _v) { return !_v.isBoundary(); })) {
++        for (auto v: mesh.verts) {
++        if (v.isBoundary()) continue;
+             double sum = mesh.angleDefect[v.id] * rosyN;
+             for (auto h: v.adjHalfs()) sum += (h.isCanonical() ? -1 : 1) * effort[h.edge().id];
+             singular[v.id] = static_cast<int>(std::round(sum / TwoPI));
+@@ -157,7 +158,8 @@
+ private:
+     void computeConnection() {
+         connection = VecXd::Zero(mesh.nE);
+-        for (auto e: mesh.edges | vw::filter([](auto _e) { return !_e.isBoundary(); })) {
++        for (auto e: mesh.edges) {
++        if (e.isBoundary()) continue;
+             Vec3d v = e.half().vec().normalized();
+             complex ef(v.dot(e.face0().basisX()), v.dot(e.face0().basisY()));
+             complex eg(v.dot(e.face1().basisX()), v.dot(e.face1().basisY()));
+@@ -178,7 +180,8 @@
+     }
+ 
+     void pMatching(VecXd &effort) {
+-        for (auto e: mesh.edges | vw::filter([](auto e_) { return !e_.isBoundary(); })) {
++        for (auto e: mesh.edges) {
++        if (e.isBoundary()) continue;
+             auto conn = connection[e.id];
+             auto minRot = 1000.;
+             auto offset = 0;
+@@ -209,7 +212,8 @@
+     }
+ 
+     void cMatching(VecXd &effort) {
+-        for (auto e: mesh.edges | vw::filter([](auto e_) { return !e_.isBoundary(); })) {
++        for (auto e: mesh.edges) {
++        if (e.isBoundary()) continue;
+             int iM = 0;
+             double min = 32767000.;
+             Vec3d v = e.half().vec().normalized();
+@@ -279,14 +283,14 @@
+     } while (!matchingQ.empty());
+ 
+     F->matching = VecXi::Constant(F->mesh.nE, -1);
+-    for (Edge e: F->mesh.edges | vw::filter([](auto e_) { return !e_.isBoundary();}))
++    for (Edge e: F->mesh.edges) if (!e.isBoundary())
+         F->matching[e.id] = (turns[e.face0().id] - turns[e.face1().id] + field.matching[e.id] + 1000 * N) % N;
+ 
+     return F;
+ }
+ 
+ inline MatXd compute_extrinsic_field(const FaceRosyField& field, int rosyN) {
+-    METRIKO_CHECK(rosyN <= field.field.cols(), "extrinsic field of {} directions from a {}-rosy field", rosyN, field.field.cols());
++    METRIKO_REQUIRE(rosyN <= field.field.cols(), "extrinsic field of ", rosyN, " directions from a ", field.field.cols(), "-rosy field");
+     MatXd ext(field.mesh.nF, 3 * rosyN);
+     for (Face f: field.mesh.faces) {
+     for (int k = 0; k < rosyN; ++k) {
+@@ -309,14 +313,14 @@
+         for (int j = 0; j < 3; ++j) {
+             const int e = mesh.face2edge(f, j);
+             const int other = mesh.edge2face(e, mesh.edge2face(e, 0) == f);
+-            METRIKO_CHECK(other >= 0, "remeshing requires a closed mesh");
++            METRIKO_REQUIRE(other >= 0, "remeshing requires a closed mesh");
+             if (visited[other]) continue;
+             visited[other] = true;
+             seam[e] = false;
+             pending.push(other);
+         }
+     }
+-    METRIKO_CHECK(rg::all_of(visited, std::identity{}), "remeshing requires a connected mesh");
++    METRIKO_REQUIRE(std::all_of(visited.begin(), visited.end(), [](bool value) { return value; }), "remeshing requires a connected mesh");
+ 
+     // Remove dangling cuts. On a sphere this leaves no edges.
+     vec<int> degree(mesh.nV);
+@@ -342,7 +346,7 @@
+     // first cone seeds the cut on a sphere. Store halfedges for backtracking.
+     vec<bool> attached(mesh.nV);
+     for (int v = 0; v < mesh.nV; ++v) attached[v] = degree[v] > 0;
+-    bool seeded = rg::any_of(attached, std::identity{});
++    bool seeded = std::any_of(attached.begin(), attached.end(), [](bool value) { return value; });
+     vec<int> parent(mesh.nV, -1);
+     vec<int> wave(mesh.nV, -1);
+     for (int cone = 0; cone < mesh.nV; ++cone) {
+@@ -365,7 +369,7 @@
+                 parent[w] = h.id;
+                 search.push(w);
+             }
+-            METRIKO_CHECK(!search.empty(), "no path from cone {} to the cut", cone);
++            METRIKO_REQUIRE(!search.empty(), "no path from cone ", cone, " to the cut");
+         }
+         for (int v = search.front(); v != cone; ) {
+             const Half h = mesh.halfs[parent[v]];
+--- a/include/metriko/patching.h
++++ b/include/metriko/patching.h
+@@ -12,7 +12,6 @@
+ #include <set>
+ #include <map>
+ #include <queue>
+-#include <print>
+ #include <Eigen/Geometry>
+ #include "common/surface_tree.h"
+ #include "qex/common.h"
+@@ -39,10 +38,10 @@
+ // weld the per-quad duplicated corners into a connected quad mesh
+ inline void weld_quad_soup(const MatXd& pos, const MatXi& idx, MatXd& pos_w, MatXi& idx_w) {
+     constexpr double relative_tolerance = 1e-7;
+-    METRIKO_CHECK(pos.rows() > 0 && pos.allFinite(), "invalid quad positions");
++    METRIKO_REQUIRE(pos.rows() > 0 && pos.allFinite(), "invalid quad positions");
+     const Row3d origin = pos.colwise().minCoeff();
+     const double eps = relative_tolerance * (pos.colwise().maxCoeff() - origin).norm();
+-    METRIKO_CHECK(eps > 0, "empty or collapsed quad mesh");
++    METRIKO_REQUIRE(eps > 0, "empty or collapsed quad mesh");
+     std::map<arr<int, 3>, int> ids;
+     VecXi remap(pos.rows());
+     pos_w.resize(pos.rows(), 3);
+@@ -134,7 +133,7 @@
+ inline std::pair<MatXd, MatXi> extract_quad_mesh(const Hmesh& hm, const vec<qex::Qface>& qfaces, const bool refine = true) {
+     MatXd pos, pos_w;
+     MatXi idx, idx_w;
+-    METRIKO_CHECK(!qfaces.empty(), "quad extraction produced no faces");
++    METRIKO_REQUIRE(!qfaces.empty(), "quad extraction produced no faces");
+     quad_soup(qfaces, pos, idx);
+     weld_quad_soup(pos, idx, pos_w, idx_w);
+     if (refine) conformalize_on_surface(pos_w, idx_w, hm.pos, hm.idx);
+@@ -197,7 +196,7 @@
+     }
+     int singular_qv(int nid) const { // quad vertex of a singular node, -1 otherwise
+         auto* lv = singular_vert(nid);
+-        return lv && g.qv_of_vid.contains(lv->id) ? g.qv_of_vid.at(lv->id) : -1;
++        return lv && g.qv_of_vid.count(lv->id) ? g.qv_of_vid.at(lv->id) : -1;
+     }
+     // all tedges at a node, CCW from (t, fwd), each with its slot offset in quad edges. rotating CCW around the node
+     // from an outgoing tedge sweeps through the tquad P on its left and reaches P's previous boundary thalf, which
+@@ -209,7 +208,7 @@
+             const int c    = te[t].cano;
+             const auto& th = fwd ? tm.thalfs[c] : tm.thalfs[c].twin(); // P on its left, pointing away from the node
+             const auto& tq = th.tquad();
+-            auto cur = rg::find(tq.data, th.id, &Edata::thid);
++            auto cur = find_half(tq.data, th.id);
+             auto prv = circular_prev(tq.data, cur);
+             const auto& th2 = tm.thalfs[prv->thid]; // ends at the node
+             slot += prv->side == cur->side ? 2 : 1;
+@@ -291,7 +290,7 @@
+     int no_rotation = 0, several = 0;   // singular nodes with no consistent rotation / with more than one
+     for (auto& [nid, brs]: tv.branches) {
+         const int s = tv.singular_qv(nid);
+-        if (s < 0 || rp.node_qv.contains(nid)) continue;
++        if (s < 0 || rp.node_qv.count(nid)) continue;
+         const auto ring  = g.ring(s, g.nbrs[s].front());
+         const auto chain = tv.chain(nid, brs[0].first, brs[0].second);
+         vec<Replay> good;
+@@ -315,13 +314,13 @@
+         int q = que.front(); que.pop();
+         for (int j = 0; j < 4; ++j) {
+             int a = qidx(q, j), b = qidx(q, (j + 1) % 4);
+-            if (rp.track.contains(std::minmax(a, b))) continue;
++            if (rp.track.count(std::minmax(a, b))) continue;
+             if (int nb = g.quad(b, a); tqid(nb) < 0) { tqid(nb) = tqid(q); que.push(nb); }
+         }
+     }
+     const int unlabeled = (tqid.array() < 0).count();
+     if (no_rotation || several || unreached || unlabeled)
+-        std::println(stderr, "[quad patch] singulars with no consistent rotation {} | with several {} | unreached tedges {} | unlabeled quads {}", no_rotation, several, unreached, unlabeled);
++        std::cerr << "[quad patch] singulars with no consistent rotation " << no_rotation << " | with several " << several << " | unreached tedges " << unreached << " | unlabeled quads " << unlabeled << '\n';
+     return tqid;
+ }
+ 
+--- a/include/metriko/qex/gen_q_edge.h
++++ b/include/metriko/qex/gen_q_edge.h
+@@ -8,7 +8,6 @@
+ #ifndef METRIKO_QEX_GEN_Q_EDGE_H
+ #define METRIKO_QEX_GEN_Q_EDGE_H
+ #include <map>
+-#include <print>
+ #include "common.h"
+ #include "metriko/hmesh/utilities.h"
+ 
+@@ -117,7 +116,7 @@
+                     // the target grid point lies in the closure of f: find its q-vertex (vertex, edge, then face)
+                     Qport* hit = nullptr;
+                     for (Half h: f.adjHalfs()) {
+-                        if (std::abs(h.cr_t().uv() - b) >= EPS || !byV.contains(h.tail().id)) continue;
++                        if (std::abs(h.cr_t().uv() - b) >= EPS || !byV.count(h.tail().id)) continue;
+                         for (Qport* p: byV[h.tail().id])
+                             if (!p->isConnected && p != &pfr && is_reverse_port(hm, a, d, f, *p)) { hit = p; break; }
+                         if (hit) break;
+@@ -125,13 +124,13 @@
+                     if (!hit) {
+                         Row3d pb = f.uv2pos(b);
+                         for (Half h: f.adjHalfs()) {
+-                            if (orient_sign(h.cr_t().uv(), h.cr_h().uv(), b) != 0 || !byE.contains(h.edge().id)) continue;
++                            if (orient_sign(h.cr_t().uv(), h.cr_h().uv(), b) != 0 || !byE.count(h.edge().id)) continue;
+                             for (Qport* p: byE[h.edge().id])
+                                 if (!p->isConnected && p != &pfr && (p->pos - pb).norm() < 1e-6 && is_reverse_port(hm, a, d, f, *p)) { hit = p; break; }
+                             if (hit) break;
+                         }
+                     }
+-                    if (!hit && byF.contains(fid)) {
++                    if (!hit && byF.count(fid)) {
+                         for (Qport* p: byF[fid])
+                             if (!p->isConnected && p != &pfr && std::abs(p->uv - b) < EPS && std::abs(p->dir + d) < EPS) { hit = p; break; }
+                     }
+@@ -145,7 +144,7 @@
+ 
+                 auto nh = pick_next_half(a, b, f, e_in);
+                 if (!nh) break; // numerically inconsistent chart: leave dangling
+-                METRIKO_CHECK(!nh->twin().isBoundary(), "a q-edge reaches the mesh boundary (not handled yet)");
++                METRIKO_REQUIRE(!nh->twin().isBoundary(), "a q-edge reaches the mesh boundary (not handled yet)");
+                 auto r = heR(nh->id);
+                 auto t = heT(nh->id);
+                 a = r * a + t;
+@@ -157,7 +156,7 @@
+         }
+ 
+         for (const Qport& p: qports)
+-            if (!p.isConnected) std::println("[qedge] unpaired port {} (vid {}, eid {}, fid {})", p.idx, p.vid, p.eid, p.fid);
++            if (!p.isConnected) std::cout << "[qedge] unpaired port " << p.idx << " (vid " << p.vid << ", eid " << p.eid << ", fid " << p.fid << ")" << '\n';
+ 
+         return qedges;
+     }
+--- a/include/metriko/qex/gen_q_face.h
++++ b/include/metriko/qex/gen_q_face.h
+@@ -22,14 +22,14 @@
+             qhs.emplace_back(qe, i * 2 + 1, false);
+         }
+ 
+-        vec po2qh(qps.size(), -1);
+-        vec visit(qhs.size(), false);
++        std::vector po2qh(qps.size(), -1);
++        std::vector visit(qhs.size(), false);
+ 
+         for (const auto &qh: qhs) po2qh[qh.port1().idx] = qh.idx;
+ 
+         for (size_t i = 0; i < qhs.size(); ++i) {
+             if (visit[i]) continue;
+-            vec qfhs{qhs[i]};
++            std::vector qfhs{qhs[i]};
+             visit[i] = true;
+             auto *qp = &qhs[i].port2();
+             for (int i = 0; i < 3; i++) {
+@@ -39,8 +39,8 @@
+                 qp = &qhs[h].port2();
+             }
+             if (qfhs.size() == 4) {
+-                METRIKO_CHECK(qps[qp->prev_id].idx == qhs[i].port1().idx, "q-face ring does not close");
+-                qfs.emplace_back(qfhs);
++                METRIKO_REQUIRE(qps[qp->prev_id].idx == qhs[i].port1().idx, "q-face ring does not close");
++                qfs.push_back({std::move(qfhs)});
+             }
+         }
+         return qfs;
+--- a/include/metriko/qex/gen_q_port.h
++++ b/include/metriko/qex/gen_q_port.h
+@@ -19,7 +19,7 @@
+         for (const Qvert &qv: eqverts) {
+             vec<std::pair<double, Qport>> ps;
+             Edge e = mesh.edges[qv.sid];
+-            for (const Half h: vec{e.half(), e.half().twin()}) {
++            for (const Half h: std::vector{e.half(), e.half().twin()}) {
+                 auto c1  = h.next().crnr();
+                 auto c2  = h.prev().crnr();
+                 auto uv1 = c1.uv();
+@@ -42,8 +42,8 @@
+                 }
+             }
+ 
+-            METRIKO_CHECK(ps.size() == 4, "edge {}: {} ports at the q-vert", e.id, ps.size());
+-            rg::sort(ps, {}, [](const auto& p) { return p.first; });
++            METRIKO_REQUIRE(ps.size() == 4, "edge ", e.id, ": ", ps.size(), " ports at the q-vert");
++            std::sort(ps.begin(), ps.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+ 
+             const int s = ps.size();
+             for (int i = 0; i < s; i++) { ps[i].second.idx = qports.size() + i; }
+@@ -101,7 +101,7 @@
+                 acc += std::arg((uv3 - uv1) / (uv2 - uv1));
+             }
+ 
+-            rg::sort(ps, {}, [](const auto& p) { return p.first; });
++            std::sort(ps.begin(), ps.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+ 
+             const int s = ps.size();
+             for (int i = 0; i < s; i++) { ps[i].second.idx = qports.size() + i; }
+--- a/include/metriko/quantization/interval_balance.h
++++ b/include/metriko/quantization/interval_balance.h
+@@ -73,8 +73,7 @@
+ 
+     void protect(VecXd& x, const Ehalf& h) const {
+         if (x[h.teid] > 0) return;
+-        METRIKO_CHECK(augment(x, h, true) || augment(x, h, false),
+-                      "no balanced strip through edge {}", h.teid);
++        METRIKO_REQUIRE(augment(x, h, true) || augment(x, h, false), "no balanced strip through edge ", h.teid);
+     }
+ };
+ 
+--- a/include/metriko/quantization/quantization.h
++++ b/include/metriko/quantization/quantization.h
+@@ -22,7 +22,7 @@
+                 int sumB = 0;
+                 for (int thid: tquad.thids(i))     { sumA += (int) X[tm.thalfs[thid].teid]; }
+                 for (int thid: tquad.thids(i + 2)) { sumB += (int) X[tm.thalfs[thid].teid]; }
+-                METRIKO_CHECK(sumA == sumB, "tquad {} side {}: {} vs {}", tquad.id, i, sumA, sumB);
++                METRIKO_REQUIRE(sumA == sumB, "tquad ", tquad.id, " side ", i, ": ", sumA, " vs ", sumB);
+             }
+         }
+     }
+@@ -54,22 +54,22 @@
+         const vec<StripArc>& arcs,
+         const VecXd& w
+     ) {
+-        vec dist(n_thalfs, 0.);
+-        vec pred(n_thalfs, -1);
+-        vec mark(n_thalfs, 0);
++        std::vector dist(n_thalfs, 0.);
++        std::vector pred(n_thalfs, -1);
++        std::vector mark(n_thalfs, 0);
+ 
+         // any cycle of the predecessor graph is a negative cycle (every
+         // relaxation strictly decreased a label), so a walk along pred that
+         // returns to a node of the same walk yields one without waiting for
+         // the n passes of bellman-ford to finish.
+         auto cycle_in_pred = [&]() -> vec<int> {
+-            rg::fill(mark, 0);
++            std::fill(mark.begin(), mark.end(), 0);
+             for (int s = 0; s < n_thalfs; ++s) {
+                 if (mark[s] != 0) continue;
+                 int x = s;
+                 while (x != -1 && mark[x] == 0) { mark[x] = s + 1; x = pred[x]; }
+                 if (x == -1 || mark[x] != s + 1) continue; // ended at a root or in an older walk
+-                vec cyc = {x};
++                std::vector cyc = {x};
+                 for (int v = pred[x]; v != x; v = pred[v]) cyc.push_back(v);
+                 return cyc;
+             }
+@@ -112,7 +112,8 @@
+        while ((X.array() == 0).any()) {
+            double min = 1e+9;
+            int thid = 0;
+-           for (auto &th: tm.thalfs | vw::filter([&](auto &th_) { return X[th_.teid] == 0; })) {
++           for (auto &th: tm.thalfs) {
++               if (X[th.teid] != 0) continue;
+                auto w = compute_weight(R[th.teid], X[th.teid], nte);
+                if (w < min) { min = w; thid = th.id; }
+            }
+@@ -126,7 +127,7 @@
+            if (compute_validation(mg, tm, X)) break;
+        }
+ 
+-        METRIKO_CHECK((C * X).norm() < 1e-12, "first step breaks the quantization constraint");
++        METRIKO_REQUIRE((C * X).norm() < 1e-12, "first step breaks the quantization constraint");
+ 
+        // ----- construct second step vector ----- //
+ 
+@@ -175,7 +176,7 @@
+                 es.emplace_back(compute_weight(R[j], X[j], l, false), j, false);
+                 es.emplace_back(compute_weight(R[j], X[j], l, true),  j, true);
+             }
+-            rg::sort(es.begin(), es.end(), [](auto& a, auto& b) { return std::get<0>(a) < std::get<0>(b); });
++            std::sort(es.begin(), es.end(), [](auto& a, auto& b) { return std::get<0>(a) < std::get<0>(b); });
+ 
+             for (int j = 0; j < l * 2; j++) {
+                 auto ei = std::get<1>(es[j]);
+@@ -195,7 +196,7 @@
+         #if METRIKO_DEBUG
+         std::cout << "evaluation: " << e << ", norm of diff: " << (X - R).norm() << std::endl;
+         #endif
+-        METRIKO_CHECK((C * X).norm() < 1e-12, "result breaks the quantization constraint");
++        METRIKO_REQUIRE((C * X).norm() < 1e-12, "result breaks the quantization constraint");
+         return X;
+    }
+ }
+--- a/include/metriko/quantization/quantization_basisloop.h
++++ b/include/metriko/quantization/quantization_basisloop.h
+@@ -44,11 +44,11 @@
+     ) {
+         const auto& thalfs = tm.thalfs;
+         std::priority_queue<Comparator, vec<Comparator>, decltype(compare)> q(compare);
+-        vec parents(thalfs.size(), -1);    // parent thalf in the search tree
+-        vec visited(thalfs.size(), false); // pushed once already
++        std::vector parents(thalfs.size(), -1);    // parent thalf in the search tree
++        std::vector visited(thalfs.size(), false); // pushed once already
+ 
+         int counter = 0;
+-        q.emplace(Comparator{.length = 0, .weight = 0, .thid = bgn.id});
++        q.emplace(Comparator{0, 0, bgn.id});
+ 
+         do {
+             int len = q.top().length;
+@@ -70,14 +70,14 @@
+                 // every ancestor of prev except bgn has been pushed, and bgn is
+                 // handled above, so the pushed flag covers the ancestor test too
+                 if (!visited[curr.id]) {
+-                    q.emplace(Comparator{.length = len - 1, .weight = R[curr.teid], .thid = curr.id});
++                    q.emplace(Comparator{len - 1, R[curr.teid], curr.id});
+                     parents[curr.id] = prev.id;
+                     visited[curr.id] = true;
+                 }
+             }
+             counter++;
+         } while (!q.empty());
+-        METRIKO_FAIL("no loop through thalf {}", bgn.id);
++        METRIKO_FAIL("no loop through thalf ", bgn.id);
+     }
+ }
+ #endif
+--- a/include/metriko/quantization/quantization_evaluation.h
++++ b/include/metriko/quantization/quantization_evaluation.h
+@@ -34,8 +34,7 @@
+         SprsD G(tm.tedges.size(), tm.tedges.size());
+         G.setFromTriplets(T.begin(), T.end());
+ 
+-        for (const auto& [r, c, v]: nonzeros(G))
+-            METRIKO_CHECK(v <= 2, "generating loop {} passes tedge {} more than twice", r, c);
++        for_each_nonzero(G, [&](int r, int c, auto v) { METRIKO_REQUIRE(v <= 2, "generating loop ", r, " passes tedge ", c, " more than twice"); });
+ 
+         reduce_to_linearly_independent(G);
+ 
+--- a/include/metriko/quantization/quantization_validation.h
++++ b/include/metriko/quantization/quantization_validation.h
+@@ -25,7 +25,7 @@
+             adjs[nids.back()].push_back(nids.front());
+         }
+ 
+-    vec visited(mg.mnodes.size(), false);
++    std::vector visited(mg.mnodes.size(), false);
+ 
+     for (int i = 0; i < mg.mnodes.size(); ++i) {
+         if (mg.mnodes[i].jt != JunctionType::F || visited[i]) continue;
+--- a/include/metriko/solver/levenberg_marquardt.h
++++ b/include/metriko/solver/levenberg_marquardt.h
+@@ -21,10 +21,10 @@
+         void build_damped_matrix(const SprsD& J, SprsD& dampJ) const {
+             VecXd dampVec = VecXd::Zero(J.cols());
+             vec<TripD> dampJTris;
+-            for (const auto& [r, c, v]: nonzeros(J)) {
++            for_each_nonzero(J, [&](int r, int c, auto v) {
+                 dampVec(c) += currLambda * v * v;
+                 dampJTris.emplace_back(r, c, v);
+-            }
++            });
+             for (int i = 0; i < dampVec.size(); i++)
+                 dampJTris.emplace_back(J.rows() + i, i, std::sqrt(dampVec(i)));
+ 
+--- a/include/metriko/solver/matrix_ops.h
++++ b/include/metriko/solver/matrix_ops.h
+@@ -12,18 +12,12 @@
+ #include "metriko/solver/sparse_solver.h"
+ 
+ namespace metriko {
+-template<class Scalar> struct SparseEntry { int row; int col; Scalar value; };
+-using SprsEntry = SparseEntry<double>;
+-
+-// the nonzeros of a column-major sparse matrix as a range of {row, col, value}, column by column, without copying.
+-// the matrix must outlive the range and keep its sparsity pattern while it is walked
+-template<class Scalar>
+-auto nonzeros(const Eigen::SparseMatrix<Scalar>& S) {
+-    return vw::iota(0, (int)S.outerSize()) | vw::transform([&S](int k) {
+-        const int b = S.outerIndexPtr()[k];
+-        const int e = S.isCompressed() ? S.outerIndexPtr()[k + 1] : b + S.innerNonZeroPtr()[k];
+-        return vw::iota(b, e) | vw::transform([&S, k](int p) { return SparseEntry<Scalar>{ (int)S.innerIndexPtr()[p], k, S.valuePtr()[p] }; });
+-    }) | vw::join;
++// Traverse column-major storage in place, including uncompressed matrices.
++template<class Scalar, class Visit>
++void for_each_nonzero(const Eigen::SparseMatrix<Scalar>& matrix, Visit visit) {
++    for (int c = 0; c < matrix.outerSize(); ++c)
++        for (typename Eigen::SparseMatrix<Scalar>::InnerIterator it(matrix, c); it; ++it)
++            visit(static_cast<int>(it.row()), c, it.value());
+ }
+ 
+ // the solutions of C x = b for a sparse C whose nonzeros sit in a few columns, as x = x0 + Z y. the columns C does not
+@@ -33,10 +27,8 @@
+     const int nx = C.cols();
+     vec<int> cols;   // the touched columns
+ 
+-    for (const auto& [r, c, v]: nonzeros(C)) cols.push_back(c);
+-
+-    rg::sort(cols);
+-    cols.erase(rg::unique(cols).begin(), cols.end());
++    for (int c = 0; c < C.outerSize(); ++c)
++        if (C.col(c).nonZeros()) cols.push_back(c);
+     VecXi loc = VecXi::Constant(nx, -1);
+     for (int j = 0; j < cols.size(); ++j) loc(cols[j]) = j;
+ 
+@@ -47,7 +39,7 @@
+ 
+     if (!cols.empty()) {
+         MatXd Cd = MatXd::Zero(C.rows(), cols.size());
+-        for (const auto& [r, c, v]: nonzeros(C)) Cd(r, loc(c)) = v;
++        for_each_nonzero(C, [&](int r, int c, auto v) { Cd(r, loc(c)) = v; });
+ 
+         Eigen::FullPivLU<MatXd> lu(Cd);
+         const VecXd xc = lu.solve(b);
+@@ -84,7 +76,7 @@
+ 
+     vec<TripD> T;
+     T.reserve(mat.nonZeros());
+-    for (const auto& [r, c, v]: nonzeros(mat)) if (int rid = rid_map(r); rid != -1) T.emplace_back(rid, c, v);
++    for_each_nonzero(mat, [&](int r, int c, auto v) { if (int rid = rid_map(r); rid != -1) T.emplace_back(rid, c, v); });
+ 
+     mat.resize(rank, mat.cols());
+     mat.setFromTriplets(T.begin(), T.end());
+@@ -112,8 +104,7 @@
+     vec<Eigen::Triplet<Scalar>> T;
+     for (int i = 0; i < row_offsets.size(); i++)
+     for (int j = 0; j < col_offsets.size(); j++)
+-    for (const auto& [r, c, v]: nonzeros(*mats[i]))
+-        T.emplace_back(row_offsets(i) + r, col_offsets(j) + c, v);
++    for_each_nonzero(*mats[i], [&](int r, int c, auto v) { T.emplace_back(row_offsets(i) + r, col_offsets(j) + c, v); });
+ 
+     result.setFromTriplets(T.begin(), T.end());
+ }
+@@ -121,7 +112,7 @@
+ // for each row, the columns holding a nonzero on it, in column order
+ inline vec<vec<int>> cols_by_row(const SprsD& S) {
+     vec<vec<int>> res(S.rows());
+-    for (const auto& [r, c, _]: nonzeros(S)) res[r].push_back(c);
++    for_each_nonzero(S, [&](int r, int c, auto) { res[r].push_back(c); });
+     return res;
+ }
+ }
+--- a/include/metriko/solver/sparse_solver.h
++++ b/include/metriko/solver/sparse_solver.h
+@@ -31,7 +31,7 @@
+ inline VecXc solve_hermitian(const SprsC& A, const VecXc& b) {
+     SparseLDLT<SprsC> ldlt(A);
+     if (ldlt.info() != Eigen::Success) {
+-        METRIKO_FAIL("failed to factorize a hermitian system (info {}): the mesh is likely degenerate, too coarsely tessellated, or contains sharp features / bad triangles", static_cast<int>(ldlt.info()));
++        METRIKO_FAIL("failed to factorize a hermitian system (info ", static_cast<int>(ldlt.info()), "): the mesh is likely degenerate, too coarsely tessellated, or contains sharp features / bad triangles");
+     }
+     return ldlt.solve(b);
+ }
+@@ -41,7 +41,7 @@
+ inline VecXc solve_smallest_eig(const SprsC& L, const SprsC& M, const int maxIter = 500, const double tol = 1e-8) {
+     SparseLDLT<SprsC> ldlt(L);
+     if (ldlt.info() != Eigen::Success) {
+-        METRIKO_FAIL("failed to factorize the connection Laplacian (info {}): the mesh is likely degenerate, too coarsely tessellated, or contains sharp features / bad triangles", static_cast<int>(ldlt.info()));
++        METRIKO_FAIL("failed to factorize the connection Laplacian (info ", static_cast<int>(ldlt.info()), "): the mesh is likely degenerate, too coarsely tessellated, or contains sharp features / bad triangles");
+     }
+ 
+     // fixed-seed start vector: the result must not depend on what else consumed std::rand in the process.
+--- a/include/metriko/tmesh/emesh.h
++++ b/include/metriko/tmesh/emesh.h
+@@ -78,25 +78,63 @@
+     int side = -1;
+ };
+ 
++template<class Entries>
++auto find_half(Entries& entries, int thid) {
++    return std::find_if(entries.begin(), entries.end(), [thid](const Edata& d) { return d.thid == thid; });
++}
++
+ struct Equad {
+     int id = -1;
+     vec<Edata> data;
+ 
+-    auto find_of(this auto& self, int thid) { return rg::find(self.data, thid, &Edata::thid); }
+-    int  side_of(const Ehalf& th) const { return rg::find(data, th.id, &Edata::thid)->side; }
++    auto find_of(int thid) { return find_half(data, thid); }
++    auto find_of(int thid) const { return find_half(data, thid); }
++    int side_of(const Ehalf& th) const { return find_of(th.id)->side; }
+ 
+     // every side keeps at least one thalf: a tquad that lost a side is no longer a quad
+     bool is_valid() const {
+-        for (int side = 0; side < 4; ++side) if (rg::none_of(data, [&](const Edata& d) { return d.side == side; })) return false;
++        for (int side = 0; side < 4; ++side) if (std::none_of(data.begin(), data.end(), [&](const Edata& d) { return d.side == side; })) return false;
+         return true;
+     }
+ 
+-    vec<int> thids(int side) const {
+-        return data | vw::filter([&](auto& d) { return d.side == side; })
+-                    | vw::transform([](auto& d) { return d.thid; })
+-                    | rg::to<vec<int>>();
+-    }
+-};
++    vec<int> thids(int side = -1) const {
++        vec<int> ids;
++        for (const auto& d : data)
++            if (side == -1 || d.side == side) ids.push_back(d.thid);
++        return ids;
++    }
++};
++
++// Filtering must stay lazy. Collapses can retire later entries while the
++// current pass still holds references into the original storage.
++template<class Iterator, class Predicate>
++struct ActiveElements {
++    Iterator first, last;
++    Predicate active;
++
++    struct Cursor {
++        Iterator current;
++        const ActiveElements& range;
++        void skip() {
++            while (current != range.last && !range.active(*current)) ++current;
++        }
++        Cursor& operator++() { ++current; skip(); return *this; }
++        decltype(auto) operator*() const { return *current; }
++        bool operator!=(Iterator end) const { return current != end; }
++    };
++
++    Cursor begin() const {
++        Cursor cursor{first, *this};
++        cursor.skip();
++        return cursor;
++    }
++    Iterator end() const { return last; }
++};
++
++template<class Items, class Predicate>
++auto active_elements(Items& items, Predicate active) {
++    return ActiveElements<decltype(items.begin()), Predicate>{items.begin(), items.end(), active};
++}
+ 
+ struct Emesh {
+     const Hmesh& hm;
+@@ -116,8 +154,8 @@
+             tnodes.push_back(std::visit(overloaded{
+                 [&](const auto&     _) -> HmLoc { METRIKO_FAIL("no impl"); },
+                 [&](const HmLocOnV& v) -> HmLoc { return HmLocOnV{v.id}; },
+-                [&](const HmLocOnE& e) -> HmLoc { return HmLocOnE{.id = e.id, .r = e.r}; },
+-                [&](const HmLocOnP& l) -> HmLoc { Face f = hm.faces[l.id]; return HmLocOnF{.id = l.id, .xy = f.to_local(f.uv2pos(l.uv))}; },
++                [&](const HmLocOnE& e) -> HmLoc { return HmLocOnE{e.id, e.r}; },
++                [&](const HmLocOnP& l) -> HmLoc { Face f = hm.faces[l.id]; return HmLocOnF{l.id, f.to_local(f.uv2pos(l.uv))}; },
+             }, mn.loc));
+             fixed.push_back(mn.jt == JunctionType::F);
+         }
+@@ -142,9 +180,9 @@
+                 const int  thid = thalfs.size();
+                 const bool bgn  = mg.mnodes[bgn_nid].jt == JunctionType::F;
+                 const bool end  = mg.mnodes[sg.to_nid].jt == JunctionType::T;
+-                tedges.push_back({.id = teid, .nids = std::move(nids)});
+-                thalfs.push_back({.tm = this, .id = thid,     .twid = thid + 1, .teid = teid, .cano = true,  .bgn = bgn, .end = end, .r = len});
+-                thalfs.push_back({.tm = this, .id = thid + 1, .twid = thid,     .teid = teid, .cano = false, .r = len});
++                tedges.push_back({teid, std::move(nids)});
++                thalfs.push_back({this, thid,     thid + 1, teid, -1, true, bgn, end, -1, len});
++                thalfs.push_back({this, thid + 1, thid,     teid, -1, false, false, false, -1, len});
+                 crv.push_back(mc.id);
+                 sg_bgn.push_back(&mc.sgmts[bgn_sg]);
+                 sg_end.push_back(&sg);
+@@ -167,15 +205,15 @@
+             auto rank = [&](int thid) {
+                 const Ehalf& th = thalfs[thid];
+                 const Msgmt& sg = th.cano ? *sg_bgn[th.teid] : *sg_end[th.teid];
+-                return rg::distance(mn.adj.begin(), rg::find_if(mn.adj, [&](const Row2i& ad) { return ad.x() == sg.curv_id && ad.y() == sg.this_id; }));
++                return std::distance(mn.adj.begin(), std::find_if(mn.adj.begin(), mn.adj.end(), [&](const Row2i& ad) { return ad.x() == sg.curv_id && ad.y() == sg.this_id; }));
+             };
+-            rg::sort(out, {}, rank);
++            std::sort(out.begin(), out.end(), [&](int a, int b) { return rank(a) < rank(b); });
+             const int n = out.size();
+             for (int i = 0; i < n; ++i) nxid[thalfs[out[i]].twid] = out[(i - 1 + n) % n];
+         }
+ 
+         // 3: trace every tquad along nxid. a side is a run of thalfs on one curve
+-        vec visited(thalfs.size(), false);
++        std::vector visited(thalfs.size(), false);
+         for (int i = 0; i < thalfs.size(); ++i) {
+             if (visited[i]) continue;
+             Equad tq;
+@@ -184,7 +222,7 @@
+             int side = 0;
+             do {
+                 if (visited[thid]) break;
+-                tq.data.emplace_back(thid, side);
++                tq.data.push_back({thid, side});
+                 visited[thid] = true;
+                 const int next = nxid[thid];
+                 if (crv[thalfs[thid].teid] != crv[thalfs[next].teid]) side = (side + 1) % 4;
+@@ -194,8 +232,8 @@
+             // the walk started inside a side: rotate so that every side is one contiguous run, then renumber
+             if (crv[thalfs[tq.data.front().thid].teid] == crv[thalfs[tq.data.back().thid].teid]) {
+                 const int f = tq.data.front().side;
+-                const int n = rg::distance(tq.data | vw::take_while([=](const Edata& d) { return d.side == f; }));
+-                rg::rotate(tq.data, tq.data.begin() + n);
++                const auto split = std::find_if(tq.data.begin(), tq.data.end(), [f](const Edata& d) { return d.side != f; });
++                std::rotate(tq.data.begin(), split, tq.data.end());
+                 int s = 0;
+                 int c = crv[thalfs[tq.data.front().thid].teid];
+                 for (Edata& d: tq.data) {
+@@ -213,16 +251,17 @@
+ 
+     bool is_fixed(int nid)  const { return nid < fixed.size() && fixed[nid]; }
+     int n_adj_tqs(int thid) const { int n = 0, thid_ = thid; do { ++n; thid_ = step_next(thalfs[thid_].twid); } while (thid_ != thid && n <= thalfs.size()); return n; }
+-    int step_next(int thid) const { auto& [_, d] = thalfs[thid].tquad(); auto it = rg::find(d, thid, &Edata::thid); METRIKO_CHECK(it != d.end(), "step next failed"); return circular_next(d, it)->thid; };
+-    int step_prev(int thid) const { auto& [_, d] = thalfs[thid].tquad(); auto it = rg::find(d, thid, &Edata::thid); METRIKO_CHECK(it != d.end(), "step prev failed"); return circular_prev(d, it)->thid; };
+-
+-
+-    auto live_tedges()       { return tedges | vw::filter([](      Eedge& te) { return te.id != -1; }); }
+-    auto live_tquads()       { return tquads | vw::filter([](      Equad& tq) { return tq.id != -1; }); }
+-    auto live_tedges() const { return tedges | vw::filter([](const Eedge& te) { return te.id != -1; }); }
+-    auto live_tquads() const { return tquads | vw::filter([](const Equad& tq) { return tq.id != -1; }); }
+-    auto live_thalfs() const { return thalfs | vw::filter([](const Ehalf& th) { return th.id != -1; }); }
+-    auto cano_thalfs() const { return thalfs | vw::filter([](const Ehalf& th) { return th.id != -1 && th.cano; }); }
++    int step_next(int thid) const { auto& [_, d] = thalfs[thid].tquad(); auto it = find_half(d, thid); METRIKO_REQUIRE(it != d.end(), "step next failed"); return circular_next(d, it)->thid; };
++    int step_prev(int thid) const { auto& [_, d] = thalfs[thid].tquad(); auto it = find_half(d, thid); METRIKO_REQUIRE(it != d.end(), "step prev failed"); return circular_prev(d, it)->thid; };
++
++
++    static constexpr auto live = [](const auto& element) { return element.id != -1; };
++    auto live_tedges()       { return active_elements(tedges, live); }
++    auto live_tedges() const { return active_elements(tedges, live); }
++    auto live_tquads()       { return active_elements(tquads, live); }
++    auto live_tquads() const { return active_elements(tquads, live); }
++    auto live_thalfs() const { return active_elements(thalfs, live); }
++    auto cano_thalfs() const { return active_elements(thalfs, [](const Ehalf& h) { return live(h) && h.cano; }); }
+ 
+     void collapse_tedge_snap(bool flag);
+     void collapse_tedge_snap_dedup(int teid);
+@@ -264,8 +303,8 @@
+     int b = locs.back();
+     if      (nids.front() == b) { nids.insert(nids.begin(), locs.begin(), locs.end() - 1); } // prepend [f..b-1]
+     else if (nids.back()  == f) { nids.insert(nids.end(),   locs.begin() + 1, locs.end()); } // append  [f+1..b]
+-    else if (nids.front() == f) { vec<int> s(locs.begin() + 1, locs.end()); rg::reverse(s); nids.insert(nids.begin(), s.begin(), s.end()); } // prepend reverse([f+1..b])
+-    else if (nids.back()  == b) { vec<int> s(locs.begin(), locs.end() - 1); rg::reverse(s); nids.insert(nids.end(),   s.begin(), s.end()); } // append  reverse([f..b-1])
++    else if (nids.front() == f) { vec<int> s(locs.begin() + 1, locs.end()); std::reverse(s.begin(), s.end()); nids.insert(nids.begin(), s.begin(), s.end()); } // prepend reverse([f+1..b])
++    else if (nids.back()  == b) { vec<int> s(locs.begin(), locs.end() - 1); std::reverse(s.begin(), s.end()); nids.insert(nids.end(),   s.begin(), s.end()); } // append  reverse([f..b-1])
+     else METRIKO_FAIL("merge_into: the chains share no end node");
+ }
+ }
+--- a/include/metriko/tmesh/emesh_collapse_path.h
++++ b/include/metriko/tmesh/emesh_collapse_path.h
+@@ -33,7 +33,7 @@
+     for (int thid: thids) {
+         auto& th = tm.thalfs[thid];
+         auto  ns = th.tedge().nids;
+-        if (!th.cano) rg::reverse(ns);
++        if (!th.cano) std::reverse(ns.begin(), ns.end());
+         c.heads.push_back(c.nids.size());
+         c.nids.insert(c.nids.end(), ns.begin(), ns.end() - 1);
+     }
+@@ -44,7 +44,7 @@
+         auto& a = tm.tnodes[c.nids[k]];
+         auto& b = tm.tnodes[c.nids[c.next(k)]];
+         auto  f = try_get_face(hm, a, b);
+-        METRIKO_CHECK(f, "boundary segment {} -> {} lies in no face", loc_str(a), loc_str(b));
++        METRIKO_REQUIRE(f, "boundary segment ", loc_str(a), " -> ", loc_str(b), " lies in no face");
+         c.faces.push_back(flat_own(*f));
+     }
+ 
+@@ -58,7 +58,7 @@
+     }
+ 
+     double gap = std::abs(flat_uv(c.faces[n - 1], tm.tnodes[c.nids[0]]) - c.uv(tm, 0));
+-    METRIKO_CHECK(gap < 1e-6, "the region does not unfold into one plane (closure error {})", gap);
++    METRIKO_REQUIRE(gap < 1e-6, "the region does not unfold into one plane (closure error ", gap, ")");
+     return c;
+ }
+ 
+@@ -68,7 +68,7 @@
+     auto pts = shortest_path_in_loop(loop, a, b, UNFOLD_HAIR);
+     if (pts.empty()) return {};
+ 
+-    auto path = vec{tm.tnodes[c.nids[a]]};
++    auto path = std::vector{tm.tnodes[c.nids[a]]};
+     auto face = c.faces[a];
+     for (int s = 0; s + 1 < pts.size(); ++s)
+         for (auto& l: flat_trace(face, path.back(), pts[s + 1], s == 0 ? c.faces[c.prev(a)].f : face.f)) path.push_back(l);
+--- a/include/metriko/tmesh/emesh_collapse_th.ipp
++++ b/include/metriko/tmesh/emesh_collapse_th.ipp
+@@ -14,8 +14,8 @@
+     auto& th_twn = thalfs[th_crr.twid];
+     auto& tq_crr = tquads[th_crr.tqid];
+     auto& tq_twn = tquads[th_twn.tqid];
+-    auto  it_crr = rg::find(tq_crr.data, thid     , &Edata::thid);
+-    auto  it_twn = rg::find(tq_twn.data, th_twn.id, &Edata::thid);
++    auto  it_crr = find_half(tq_crr.data, thid);
++    auto  it_twn = find_half(tq_twn.data, th_twn.id);
+     auto  it_prv = circular_prev(tq_crr.data, it_crr);
+     auto  it_nxt = circular_next(tq_crr.data, it_crr);
+     // Only an end segment has a unique corner to collapse. Defer
+@@ -29,7 +29,7 @@
+     auto& te_prv = tedges[th_prv.teid];
+     auto& te_nxt = tedges[th_nxt.teid];
+ 
+-    METRIKO_CHECK(it_crr->side == it_prv->side || it_crr->side == it_nxt->side, "collapse thalf error");
++    METRIKO_REQUIRE(it_crr->side == it_prv->side || it_crr->side == it_nxt->side, "collapse thalf error");
+ 
+     if      (n_adj_tqs(th_crr.id) == 2 && !is_fixed(th_crr.nid_fr())) { te_prv.insert_locs(te_crr.nids); }
+     else if (n_adj_tqs(th_twn.id) == 2 && !is_fixed(th_crr.nid_to())) { te_nxt.insert_locs(te_crr.nids); }
+@@ -39,20 +39,20 @@
+ 
+         // the merged tedge joins the far end of the neighbour (own) to the far end of te_crr (oth) by the shortest
+         // line inside tq_crr, ordered like the neighbour
+-        const Unfolded chart = unfold(*this, tq_crr.data | vw::transform(&Edata::thid) | rg::to<vec<int>>());
++        const Unfolded chart = unfold(*this, tq_crr.thids());
+         auto at = [&](auto it, int nid) { return chart.at(it - tq_crr.data.begin(), nid); };
+         const int own = collapse_to_prev ? at(it_prv, th_prv.nid_fr()) : at(it_nxt, th_nxt.nid_to());
+         const int oth = collapse_to_prev ? at(it_crr, th_crr.nid_to()) : at(it_crr, th_crr.nid_fr());
+         const auto [i_fr, i_to] = collapse_to_prev == (collapse_to_prev ? th_prv : th_nxt).cano ? std::pair{own, oth} : std::pair{oth, own};
+         auto path = retrace(*this, chart, i_fr, i_to);
+-        METRIKO_CHECK(!path.empty(), "no path through tquad {} between nodes {} and {}", tq_crr.id, chart.nids[i_fr], chart.nids[i_to]);
++        METRIKO_REQUIRE(!path.empty(), "no path through tquad ", tq_crr.id, " between nodes ", chart.nids[i_fr], " and ", chart.nids[i_to]);
+         auto nids = add_new_path(path, chart.nids[i_fr], chart.nids[i_to]);
+ 
+         { // Count duplication of verts for checking loc-inj
+             vec<HmLoc> locs;
+             for (const auto& [id, _]: tq_crr.data) {
+                 auto ns = thalfs[id].tedge().nids;
+-                if (!thalfs[id].cano) rg::reverse(ns);
++                if (!thalfs[id].cano) std::reverse(ns.begin(), ns.end());
+                 for (size_t k = 0; k + 1 < ns.size(); ++k) locs.push_back(tnodes[ns[k]]);
+             }
+ 
+@@ -63,7 +63,7 @@
+ 
+             // if dups >= 2, tquad is self intersected by one of its thalfs
+             // if dups == 1, tquad is self intersected by one of its singular (temp skip, hope aother tquad is loc-inj)
+-            METRIKO_CHECK(dups < 2, "tquad {} is self-intersected by one of its thalfs", tq_crr.id);
++            METRIKO_REQUIRE(dups < 2, "tquad ", tq_crr.id, " is self-intersected by one of its thalfs");
+             if (dups == 1) {
+                 auto& te_tgt = collapse_to_prev ? te_prv : te_nxt;
+                 if (path_length(nids) < 0.5 * (path_length(te_crr.nids) + path_length(te_tgt.nids))) return;
+@@ -73,7 +73,7 @@
+         auto  it_twn_adj = collapse_to_prev ? circular_next(tq_twn.data, it_twn) : circular_prev(tq_twn.data, it_twn);
+         auto& th_twn_adj = thalfs[it_twn_adj->thid];
+         auto& te_twn_adj = tedges[th_twn_adj.teid];
+-        METRIKO_CHECK(tq_twn.thids(it_twn->side).size() >= 2, "its twin is alone on a side of tquad");
++        METRIKO_REQUIRE(tq_twn.thids(it_twn->side).size() >= 2, "its twin is alone on a side of tquad");
+ 
+         // 1: collapse to the prv/nxt edge
+         // 2: insert missing segments to the adjacent edge.
+--- a/include/metriko/tmesh/emesh_collapse_tq_execute.ipp
++++ b/include/metriko/tmesh/emesh_collapse_tq_execute.ipp
+@@ -6,7 +6,6 @@
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ //
+ #include <algorithm>
+-#include <format>
+ #include <set>
+ #include "emesh.h"
+ namespace metriko {
+@@ -18,23 +17,23 @@
+             vec<int> res;
+             int c = a;
+             while (c != b) {
+-                auto it = rg::find_if(*s, [&](int t) { return thalfs[t].nid_fr() == c; });
++                auto it = std::find_if(s->begin(), s->end(), [&](int t) { return thalfs[t].nid_fr() == c; });
+                 if (it == s->end()) break;
+                 res.push_back(*it);
+                 c = thalfs[*it].nid_to();
+             }
+-            if (c == b) { if (a != fr) rg::reverse(res); return res; }
++            if (c == b) { if (a != fr) std::reverse(res.begin(), res.end()); return res; }
+         }}
+         return {};
+     };
+ 
+     // the band in its chart: a piece between two points on opposite sides is the shortest line between them
+-    const Unfolded chart = unfold(*this, tquads[aux.tqid].data | vw::transform(&Edata::thid) | rg::to<vec<int>>());
++    const Unfolded chart = unfold(*this, tquads[aux.tqid].thids());
+     auto index_of = [&](int nid, bool top) { // the position of a node of the top / bottom side
+         const auto& data = tquads[aux.tqid].data;
+         for (size_t k = 0; k < data.size(); ++k)
+-            if (rg::contains(top ? aux.thids_t : aux.thids_b, data[k].thid) && rg::contains(thalfs[data[k].thid].tedge().nids, nid)) return chart.at(k, nid);
+-        METRIKO_FAIL("node {} is not on the {} side of tquad {}", nid, top ? "top" : "bottom", aux.tqid);
++            if (metriko::detail::contains(top ? aux.thids_t : aux.thids_b, data[k].thid) && metriko::detail::contains(thalfs[data[k].thid].tedge().nids, nid)) return chart.at(k, nid);
++        METRIKO_FAIL("node ", nid, " is not on the ", (top ? "top" : "bottom"), " side of tquad ", aux.tqid);
+     };
+ 
+     struct Piece { int thid; bool t_fr; bool t_to; };
+@@ -44,13 +43,13 @@
+         const auto& [n1, v1, ord1, s1] = aux.pts[i + 1];
+         if (s0 == s1) {
+             auto run = lateral_run(n0, n1);
+-            METRIKO_CHECK(!run.empty(), "no lateral thalfs between nodes {} and {}", n0, n1);
+-            for (int th: run) pieces.emplace_back(th, s0, s1);
++            METRIKO_REQUIRE(!run.empty(), "no lateral thalfs between nodes ", n0, " and ", n1);
++            for (int th: run) pieces.push_back({th, s0, s1});
+             continue;
+         }
+ 
+         const auto path = retrace(*this, chart, index_of(n0, s0), index_of(n1, s1));
+-        METRIKO_CHECK(!path.empty(), "no path through tquad {} between nodes {} and {}", aux.tqid, n0, n1);
++        METRIKO_REQUIRE(!path.empty(), "no path through tquad ", aux.tqid, " between nodes ", n0, " and ", n1);
+ 
+         const auto   nids  = add_new_path(path, n0, n1);
+         const int    teid  = tedges.size();
+@@ -58,18 +57,18 @@
+         const int    thid1 = thalfs.size() + 1;
+         const double x     = std::abs(v1 - v0);
+         const double r     = path_length(nids);
+-        tedges.emplace_back(teid, nids);
+-        thalfs.emplace_back(this, thid0, thid1, teid, -1, true,  false, false, x, r);
+-        thalfs.emplace_back(this, thid1, thid0, teid, -1, false, false, false, x, r);
+-        pieces.emplace_back(thid0, s0, s1);
+-        pieces.emplace_back(thid1, s1, s0);
++        tedges.push_back({teid, nids});
++        thalfs.push_back({this, thid0, thid1, teid, -1, true,  false, false, x, r});
++        thalfs.push_back({this, thid1, thid0, teid, -1, false, false, false, x, r});
++        pieces.push_back({thid0, s0, s1});
++        pieces.push_back({thid1, s1, s0});
+     }
+ 
+     auto take_run = [&](int nid, bool side_to_stop, bool backwards) {
+         vec<int> res;
+         int cur = nid;
+         while (true) {
+-            auto it = rg::find_if(pieces, [&](const Piece& p) { return (backwards ? thalfs[p.thid].nid_to() : thalfs[p.thid].nid_fr()) == cur; });
++            auto it = std::find_if(pieces.begin(), pieces.end(), [&](const Piece& p) { return (backwards ? thalfs[p.thid].nid_to() : thalfs[p.thid].nid_fr()) == cur; });
+             if (it == pieces.end()) break;
+             const bool stop = backwards ? it->t_fr == side_to_stop : it->t_to == side_to_stop;
+             res.push_back(it->thid);
+@@ -77,7 +76,7 @@
+             pieces.erase(it);
+             if (stop) break;
+         }
+-        if (backwards) rg::reverse(res);
++        if (backwards) std::reverse(res.begin(), res.end());
+         return res;
+     };
+ 
+@@ -86,11 +85,11 @@
+     vec<int> run_bgn = take_run(nid_bgn, !top_bgn,  top_bgn);
+     vec<int> run_end = take_run(nid_end, !top_end, !top_end);
+     vec<vec<int>> runs;
+-    auto is_head = [&](const Piece& q) { return rg::none_of(pieces, [&](const Piece& p) { return thalfs[p.thid].nid_to() == thalfs[q.thid].nid_fr(); }); };
+-    auto is_tail = [&](const Piece& q) { return rg::none_of(pieces, [&](const Piece& p) { return thalfs[p.thid].nid_fr() == thalfs[q.thid].nid_to(); }); };
++    auto is_head = [&](const Piece& q) { return std::none_of(pieces.begin(), pieces.end(), [&](const Piece& p) { return thalfs[p.thid].nid_to() == thalfs[q.thid].nid_fr(); }); };
++    auto is_tail = [&](const Piece& q) { return std::none_of(pieces.begin(), pieces.end(), [&](const Piece& p) { return thalfs[p.thid].nid_fr() == thalfs[q.thid].nid_to(); }); };
+     while (!pieces.empty()) {
+-        if (auto it = rg::find_if(pieces, is_head); it != pieces.end()) { runs.push_back(take_run(thalfs[it->thid].nid_fr(), it->t_fr, false)); continue; }
+-        if (auto it = rg::find_if(pieces, is_tail); it != pieces.end()) { runs.push_back(take_run(thalfs[it->thid].nid_to(), it->t_to, true));  continue; }
++        if (auto it = std::find_if(pieces.begin(), pieces.end(), is_head); it != pieces.end()) { runs.push_back(take_run(thalfs[it->thid].nid_fr(), it->t_fr, false)); continue; }
++        if (auto it = std::find_if(pieces.begin(), pieces.end(), is_tail); it != pieces.end()) { runs.push_back(take_run(thalfs[it->thid].nid_to(), it->t_to, true));  continue; }
+         METRIKO_FAIL("pieces of the merged line on one side only");
+     }
+ 
+@@ -106,8 +105,8 @@
+                 if (ri >= run.size() || to == e0 || to == e1) break;
+             }
+             auto& [id, data] = tquads[thalfs[old].tqid];
+-            auto it = rg::find(data, old, &Edata::thid);
+-            METRIKO_CHECK(it != data.end(), "thalf {} not on its tquad", old);
++            auto it = find_half(data, old);
++            METRIKO_REQUIRE(it != data.end(), "thalf ", old, " not on its tquad");
+             int side = it->side;
+             it = data.erase(it);
+             for (int t: seg) { thalfs[t].tqid = id; it = data.insert(it, Edata{ t, side }) + 1; }
+@@ -116,8 +115,11 @@
+ 
+     auto outer = [&](int n0, int n1) {
+         auto run = lateral_run(n0, n1);
+-        METRIKO_CHECK(!run.empty(), "no thalf run on a lateral side from node {} to node {}", n0, n1);
+-        return run | vw::transform([&](int t) { return thalfs[t].twid; }) | rg::to<vec<int>>();
++        METRIKO_REQUIRE(!run.empty(), "no thalf run on a lateral side from node ", n0, " to node ", n1);
++        vec<int> twins;
++        twins.reserve(run.size());
++        for (int t : run) twins.push_back(thalfs[t].twid);
++        return twins;
+     };
+ 
+     auto extend = [&](const Ehalf& th, bool ahd, bool keep) {
+@@ -126,7 +128,7 @@
+         auto& th2 = thalfs[step(th1.twid)];
+         auto& [id, data] = tquads[th2.tqid];
+         if (keep) {
+-            auto it = rg::find(data, th2.id, &Edata::thid);
++            auto it = find_half(data, th2.id);
+             thalfs[th.id].tqid = id;
+             data.insert(ahd ? it : it + 1, Edata{ th.id, it->side });
+             return;
+@@ -134,7 +136,9 @@
+         auto& nids    = th.tedge().nids;
+         auto& th_twn  = th.twin();
+         auto& th2_twn = thalfs[th2.twid];
+-        std::erase_if(tquads[th_twn.tqid].data, [&](const Edata& d) { return d.thid == th_twn.id; });
++        auto& opposite = tquads[th_twn.tqid].data;
++        opposite.erase(std::remove_if(opposite.begin(), opposite.end(),
++            [&](const Edata& d) { return d.thid == th_twn.id; }), opposite.end());
+ 
+         if (th2.teid == th.teid) return;
+         tedges[th2.teid].insert_locs(nids);
+@@ -148,7 +152,7 @@
+             const int crnr = deg(nids.front()) >= deg(nids.back()) ? nids.front() : nids.back();
+             if (loop.front() != crnr) {
+                 loop.pop_back();
+-                rg::rotate(loop, rg::find(loop, crnr));
++                std::rotate(loop.begin(), std::find(loop.begin(), loop.end(), crnr), loop.end());
+                 loop.push_back(crnr);
+             }
+         }
+@@ -159,7 +163,7 @@
+         else if (th_twn.end) { (th2.nid_to() == th_twn.nid_to() ? th2 : th2_twn).end = true; }
+     };
+ 
+-    auto on_line = [&](int nid) { return rg::any_of(aux.pts, [&](auto& p) { return p.nid == nid; }); };
++    auto on_line = [&](int nid) { return std::any_of(aux.pts.begin(), aux.pts.end(), [&](auto& p) { return p.nid == nid; }); };
+     // Building the merged line above can reallocate thalfs.
+     const auto& th_l = thalfs[aux.thid_l];
+     const auto& th_r = thalfs[aux.thid_r];
+@@ -168,7 +172,8 @@
+         if (n_adj_tqs(th.id)   == 4 && !on_line(th.nid_fr())) return true;
+         if (n_adj_tqs(th.twid) == 4 && !on_line(th.nid_to())) return true;
+         Equad across = th.twin().tquad();
+-        std::erase_if(across.data, [&](auto& d) { return d.thid == th_l.twid || d.thid == th_r.twid; });
++        across.data.erase(std::remove_if(across.data.begin(), across.data.end(),
++            [&](const Edata& d) { return d.thid == th_l.twid || d.thid == th_r.twid; }), across.data.end());
+         return !across.is_valid();
+     };
+ 
+@@ -176,8 +181,8 @@
+     bool keep_r = keep_of(th_r);
+ 
+     if (!run_bgn.empty() && run_end.empty()) {
+-        METRIKO_CHECK(top_bgn == top_end, "the merged line ends on different sides");
+-        METRIKO_CHECK(run_bgn.size() == aux.pts.size() - 1, "the merged line is incomplete");
++        METRIKO_REQUIRE(top_bgn == top_end, "the merged line ends on different sides");
++        METRIKO_REQUIRE(run_bgn.size() == aux.pts.size() - 1, "the merged line is incomplete");
+         bool ahd_l = th_l.nid_fr() == nid_bgn;
+         bool ahd_r = th_r.nid_fr() == nid_end;
+         extend(th_l, ahd_l, keep_l);
+@@ -196,7 +201,7 @@
+         end_run(th_l, nid_bgn, keep_l, run_bgn);
+         end_run(th_r, nid_end, keep_r, run_end);
+         for (const auto& run: runs) {
+-            METRIKO_CHECK(run.size() >= 2, "a middle run of the merged line has a single piece");
++            METRIKO_REQUIRE(run.size() >= 2, "a middle run of the merged line has a single piece");
+             replace(outer(thalfs[run.front()].nid_fr(), thalfs[run.back()].nid_to()), run);
+         }
+     }
+--- a/include/metriko/tmesh/emesh_collapse_tq_prepare.ipp
++++ b/include/metriko/tmesh/emesh_collapse_tq_prepare.ipp
+@@ -5,7 +5,6 @@
+ // License, v. 2.0. If a copy of the MPL was not distributed with this
+ // file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ //
+-#include <format>
+ #include "emesh.h"
+ namespace metriko {
+ 
+@@ -62,7 +61,7 @@
+     };
+ 
+     auto must_use_in_aux = [&](int nid, int thid) { // a crossing point or a singular point, not tq corners
+-        if (rg::contains(std::array{th_l.nid_fr(), th_l.nid_to(), th_r.nid_fr(), th_r.nid_to()}, nid)) return false;
++        if (metriko::detail::contains(std::array{th_l.nid_fr(), th_l.nid_to(), th_r.nid_fr(), th_r.nid_to()}, nid)) return false;
+         return n_adj_tqs(thid) != 2 || is_fixed(nid);
+     };
+ 
+@@ -71,22 +70,25 @@
+     double span   = sumX(aux.thids_t),
+            rt_sum = sumR(aux.thids_t),
+            rb_sum = sumR(aux.thids_b);
+-    for (int thid: aux.thids_t | vw::reverse) { const auto& th = thalfs[thid]; oft += th.x; rt += th.r; if (must_use_in_aux(th.nid_fr(), th.id))   aux.pts.push_back({ .nid = th.nid_fr(), .val = oft, .ord = rt / rt_sum * span, .top = true  }); }
+-    for (int thid: aux.thids_b)               { const auto& th = thalfs[thid]; btm += th.x; rb += th.r; if (must_use_in_aux(th.nid_to(), th.twid)) aux.pts.push_back({ .nid = th.nid_to(), .val = btm, .ord = rb / rb_sum * span, .top = false }); }
++    for (auto it = aux.thids_t.rbegin(); it != aux.thids_t.rend(); ++it) { const auto& th = thalfs[*it]; oft += th.x; rt += th.r; if (must_use_in_aux(th.nid_fr(), th.id))   aux.pts.push_back({ th.nid_fr(), oft, rt / rt_sum * span, true  }); }
++    for (int thid: aux.thids_b)               { const auto& th = thalfs[thid]; btm += th.x; rb += th.r; if (must_use_in_aux(th.nid_to(), th.twid)) aux.pts.push_back({ th.nid_to(), btm, rb / rb_sum * span, false }); }
+ 
+     auto [nid_bgn, side_bgn] = find_terminal(aux.thid_l, true, false);
+     auto [nid_end, side_end] = find_terminal(aux.thid_r, false, true);
+-    aux.pts.push_back({ .nid = nid_bgn, .val = 0,   .ord = 0.,          .top = side_bgn });
+-    aux.pts.push_back({ .nid = nid_end, .val = oft, .ord = (double)oft, .top = side_end });
+-    rg::stable_sort(aux.pts, {}, [](const Tqpoint& p) { return std::pair(p.val, p.ord); });
++    aux.pts.push_back({ nid_bgn, 0,   0.,          side_bgn });
++    aux.pts.push_back({ nid_end, oft, (double)oft, side_end });
++    std::stable_sort(aux.pts.begin(), aux.pts.end(), [](const Tqpoint& a, const Tqpoint& b) {
++        return std::tie(a.val, a.ord) < std::tie(b.val, b.ord);
++    });
+ 
+     if (!point) {
+         for (const auto* thids: { &aux.thids_t, &aux.thids_b })
+-        for (int thid: *thids | vw::filter([&](int i){return zero(i); })) {
+-            auto p0 = rg::find(aux.pts, thalfs[thid].nid_fr(), &Tqpoint::nid);
+-            auto p1 = rg::find(aux.pts, thalfs[thid].nid_to(), &Tqpoint::nid);
++        for (int thid: *thids) {
++            if (!zero(thid)) continue;
++            auto p0 = std::find_if(aux.pts.begin(), aux.pts.end(), [&](const Tqpoint& p) { return p.nid == thalfs[thid].nid_fr(); });
++            auto p1 = std::find_if(aux.pts.begin(), aux.pts.end(), [&](const Tqpoint& p) { return p.nid == thalfs[thid].nid_to(); });
+             if (p0 == aux.pts.end() || p1 == aux.pts.end() || std::abs(p0 - p1) != 1) return false;
+-            if (rg::any_of(aux.pts, [&](auto& p) { return p.val == p0->val && p.top != p0->top; })) return false;
++            if (std::any_of(aux.pts.begin(), aux.pts.end(), [&](auto& p) { return p.val == p0->val && p.top != p0->top; })) return false;
+         }
+     }
+ 
+--- a/include/metriko/tmesh/emesh_postprocess.ipp
++++ b/include/metriko/tmesh/emesh_postprocess.ipp
+@@ -11,7 +11,7 @@
+ inline void Emesh::collapse_tedge_snap(bool flag) {
+     auto snap_valid = [&](Vert v) {
+         for (auto& [id, nids]: live_tedges()) {
+-            if (rg::any_of(nids, [&](int nid) {
++            if (std::any_of(nids.begin(), nids.end(), [&](int nid) {
+                 auto* l = std::get_if<HmLocOnV>(&tnodes[nid]);
+                 return l && l->id == v.id;
+             })) return false;
+@@ -60,12 +60,12 @@
+ 
+         for (auto& [i, j]: te_tails) { auto& nids = tedges[i].nids; if (j >= 2)              nids.erase(nids.begin() + 1, nids.begin() + j);   }
+         for (auto& [i, j]: te_heads) { auto& nids = tedges[i].nids; if (j + 2 < nids.size()) nids.erase(nids.begin() + j + 1, nids.end() - 1); }
+-        tnodes[nid] = HmLocOnV{.id = v.id};
++        tnodes[nid] = HmLocOnV{v.id};
+     };
+ 
+     auto snap_inter = [&](int teid, int nid, Vert v) -> bool {
+         auto& nids = tedges[teid].nids;
+-        auto it = rg::find(nids, nid); if (it == nids.end()) return false;
++        auto it = std::find(nids.begin(), nids.end(), nid); if (it == nids.end()) return false;
+         int i = it - nids.begin(), lo = i, hi = i;
+         while (lo > 0               && is_in_star(v, tnodes[nids[lo - 1]])) --lo;
+         while (hi < nids.size() - 1 && is_in_star(v, tnodes[nids[hi + 1]])) ++hi;
+@@ -73,7 +73,9 @@
+         int R = hi > i ? hi : i + 1;
+ 
+         for (auto& l: {tnodes[nids[L]], tnodes[nids[R]]}) {
+-        for (auto f: v.adjHalfs() | vw::transform(&Half::face) | vw::filter( [&](auto f) { return is_in_face(f, l); })) {
++        for (auto half : v.adjHalfs()) {
++            const auto f = half.face();
++            if (!is_in_face(f, l)) continue;
+         for (auto& [id, ns]: live_tedges()) {
+         for (int k = 0; k + 1 < ns.size(); ++k) {
+             if (id == teid && k >= L && k < R) continue;
+@@ -82,7 +84,7 @@
+ 
+         if (hi - i >= 2) nids.erase(nids.begin() + i + 1, nids.begin() + hi);
+         if (i - lo >= 2) nids.erase(nids.begin() + lo + 1, nids.begin() + i);
+-        tnodes[nid] = HmLocOnV{.id = v.id};
++        tnodes[nid] = HmLocOnV{v.id};
+         return true;
+     };
+ 
+@@ -96,11 +98,11 @@
+         auto* l = std::get_if<HmLocOnF>(&tnodes[nids.back()]); if (!l) continue;
+         auto  p = get_ptloc_pos(hm, *l);
+         for (Vert v: hm.faces[l->id].verts())
+-            cands.push_back({.eid=teid, .v=v, .d=(v.pos() - p).squaredNorm()});
+-    }
+-    rg::sort(cands, {}, &Cand::d);
++            cands.push_back({-1, teid, v, (v.pos() - p).squaredNorm()});
++    }
++    std::sort(cands.begin(), cands.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
+     for (auto& [nid, teid, v, d]: cands) { snap_joint(teid, v); }
+-    vec candidates(tnodes.size(), vec<Cand>{});
++    std::vector candidates(tnodes.size(), vec<Cand>{});
+ 
+     // 2: snap inter tnodes
+     for (auto& [teid, nids]: live_tedges()) {
+@@ -113,13 +115,15 @@
+         for (int vid: get_ptloc_verts(hm, n)) {
+             auto v = hm.verts[vid];
+             auto d = (v.pos() - p).squaredNorm();
+-            candidates[nid].push_back({.nid = nid, .eid = teid, .v = v, .d = d});
++            candidates[nid].push_back({nid, teid, v, d});
+         }
+     }}
+ 
+     // 3: sort candidates in inner/outer order
+-    for (auto& c: candidates) rg::sort(c, {}, &Cand::d);
+-    rg::sort(candidates, {}, [](const vec<Cand>& c) { return c.empty() ? 1e9 : c.front().d; });
++    for (auto& c: candidates) std::sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.d < b.d; });
++    std::sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
++        return (a.empty() ? 1e9 : a.front().d) < (b.empty() ? 1e9 : b.front().d);
++    });
+ 
+     // 4: snap if it's valid
+     //for (auto& c: candidates)
+@@ -146,7 +150,7 @@
+     // nodes shared with other chains (junctions / crossings) must stay: dropping
+     // one from this chain only would let the straightened chord cross the other
+     // chain inside a face without a shared vertex
+-    vec shared(tnodes.size(), false);
++    std::vector shared(tnodes.size(), false);
+     for (auto& [id, nids_]: live_tedges()) {
+         if (id == teid) continue;
+         for (int nid: nids_) shared[nid] = true;
+@@ -164,7 +168,7 @@
+         auto fids_prev = get_ptloc_faces(hm, tnodes[nid_prev]);
+         auto fids_next = get_ptloc_faces(hm, tnodes[nid_next]);
+ 
+-        bool same_face = rg::any_of(fids_curr, [&](int fid) { return rg::contains(fids_prev, fid) && rg::contains(fids_next, fid); });
++        bool same_face = std::any_of(fids_curr.begin(), fids_curr.end(), [&](int fid) { return metriko::detail::contains(fids_prev, fid) && metriko::detail::contains(fids_next, fid); });
+         if (!same_face) { ++i; continue; }
+ 
+         // drop the middle node; keep the removal only if the validation holds
+@@ -174,7 +178,7 @@
+ 
+ // retrace a tedge inside its two tquads together, to resolve a contact made by snapping
+ inline bool Emesh::reroute_tedge(int teid) {
+-    auto th = rg::find_if(thalfs, [&](const Ehalf& th) { return th.id != -1 && th.teid == teid && th.cano; });
++    auto th = std::find_if(thalfs.begin(), thalfs.end(), [&](const Ehalf& th) { return th.id != -1 && th.teid == teid && th.cano; });
+     if (th == thalfs.end() || th->tqid < 0 || th->twin().tqid < 0) return false;
+     auto& nids = tedges[teid].nids;
+     if (nids.front() == nids.back()) return false;   // a closed tedge: no two ends to join
+--- a/include/metriko/tmesh/emesh_validate.h
++++ b/include/metriko/tmesh/emesh_validate.h
+@@ -7,7 +7,6 @@
+ //
+ #ifndef METRIKO_EMESH_VALIDATE_H
+ #define METRIKO_EMESH_VALIDATE_H
+-#include <print>
+ #include <set>
+ #include "emesh.h"
+ 
+@@ -30,14 +29,14 @@
+     for (int k = 0; k + 1 < nids.size(); ++k) {
+     for (int i: get_ptloc_faces(tm.hm, tm.tnodes[nids[k]])) {
+         if (is_in_face(tm.hm.faces[i], tm.tnodes[nids[k + 1]]))
+-            per_face[i].push_back({.teid = teid, .n0 = nids[k], .n1 = nids[k + 1]});
++            per_face[i].push_back({teid, nids[k], nids[k + 1]});
+     }}}
+ 
+     vec<TeContact> res;
+     std::set<std::pair<int, int>> seen;
+     auto report = [&](int fid, int te_seg, int te_ndp, bool cross) {
+         if (seen.insert(std::minmax(te_seg, te_ndp)).second)
+-            res.push_back({.fid=fid, .te_seg=te_seg, .te_ndp=te_ndp, .cross=cross});
++            res.push_back({fid, te_seg, te_ndp, cross});
+     };
+ 
+     for (auto& [fid, segs]: per_face) {
+@@ -68,8 +67,8 @@
+ inline int validate_no_crossing(const Emesh& tm, const char* stage) {
+     auto cs = find_tedge_contacts(tm);
+     for (auto& [fid, te_seg, te_ndp, cross]: cs)
+-        std::println("[crossing] {}: {} at face {}, teid {} x teid {}", stage, cross ? "cross" : "touch", fid, te_seg, te_ndp);
+-    if (!cs.empty()) std::println("[crossing] {}: {} total", stage, cs.size());
++        std::cout << "[crossing] " << stage << ": " << (cross ? "cross" : "touch") << " at face " << fid << ", teid " << te_seg << " x teid " << te_ndp << '\n';
++    if (!cs.empty()) std::cout << "[crossing] " << stage << ": " << cs.size() << " total" << '\n';
+     return (int)cs.size();
+ }
+ 
+@@ -79,8 +78,8 @@
+         auto cs = find_tedge_contacts(tm);
+         if (cs.empty()) return;
+         for (auto& c: cs) {
+-            if (tm.tedges[c.te_ndp].id != -1 && tm.reroute_tedge(c.te_ndp)) { std::println("[crossing] rerouted teid {} (contact with teid {})", c.te_ndp, c.te_seg); continue; }
+-            if (tm.tedges[c.te_seg].id != -1 && tm.reroute_tedge(c.te_seg)) { std::println("[crossing] rerouted teid {} (contact with teid {})", c.te_seg, c.te_ndp); }
++            if (tm.tedges[c.te_ndp].id != -1 && tm.reroute_tedge(c.te_ndp)) { std::cout << "[crossing] rerouted teid " << c.te_ndp << " (contact with teid " << c.te_seg << ")" << '\n'; continue; }
++            if (tm.tedges[c.te_seg].id != -1 && tm.reroute_tedge(c.te_seg)) { std::cout << "[crossing] rerouted teid " << c.te_seg << " (contact with teid " << c.te_ndp << ")" << '\n'; }
+         }
+     }
+ }
+@@ -101,7 +100,13 @@
+ 
+ inline void validate_collapse_done(const Emesh& tm) {
+     auto tqids = find_zero_width_tquads(tm);
+-    METRIKO_CHECK(tqids.empty(), "t-mesh collapse left {} zero-width tquads: {}", tqids.size(), tqids | vw::take(20) | rg::to<vec<int>>());
++    if (!tqids.empty()) {
++        constexpr size_t max_reported = 20;
++        std::ostringstream ids;
++        for (size_t i = 0; i < std::min(max_reported, tqids.size()); ++i)
++            ids << ' ' << tqids[i];
++        METRIKO_FAIL("t-mesh collapse left ", tqids.size(), " zero-width tquads:", ids.str());
++    }
+ }
+ }
+ #endif
+--- a/include/metriko/tmesh/motorcycle.h
++++ b/include/metriko/tmesh/motorcycle.h
+@@ -56,6 +56,7 @@
+     vec<Msgmt> sgmts = {};
+     Mbuff buff = {};
+     bool operator==(const Mcurv &c) const { return id == c.id; }
++    bool operator!=(const Mcurv& rhs) const { return !(*this == rhs); }
+     void add_segment(const Hmesh& hm);
+ };
+ 
+@@ -72,18 +73,18 @@
+     ) : hm(hm) {
+         gen_ports(singular);
+ 
+-        for (auto v: hm.verts | vw::filter([&](auto& v) { return singular[v.id]; }))
+-            mnodes.push_back({.jt = JunctionType::F, .loc = HmLocOnV{v.id}});
++        for (auto v: hm.verts) if (singular[v.id])
++            mnodes.push_back({JunctionType::F, HmLocOnV{v.id}});
+ 
+         // 1: Add the first segment for each curve
+         mcurvs.reserve(mports.size());
+         for (const auto& p : mports) {
+-            mcurvs.push_back({.mg = this, .id = p.this_id, .buff = {.loc = HmLocOnC{p.crnr_id}, .dir = p.dir}});
++            mcurvs.push_back({this, p.this_id, {}, {HmLocOnC{p.crnr_id}, p.dir}});
+             mcurvs.back().add_segment(hm);
+         }
+ 
+         // 2: Add further segments until every curve crash to another curve
+-        while (rg::any_of(mcurvs, [](auto &c) { return !c.buff.end; })) {
++        while (std::any_of(mcurvs.begin(), mcurvs.end(), [](auto &c) { return !c.buff.end; })) {
+             for (auto &mc: mcurvs) {
+                 if (mc.buff.end) continue;
+                 std::tie(mc.buff.loc, mc.buff.dir) = cross_to_twin(hm, mc.buff.loc, matching, mc.buff.dir);
+@@ -142,10 +143,10 @@
+                 if (is_points_into(a, b, c, a + d) ||
+                     std::arg(d) == std::arg(ab) ||
+                     std::arg(d) == std::arg(ac)
+-                ) buff1.push_back({.dir = d, .crnr_id = cr.id});
+-            }
+-
+-            rg::sort(buff1, [&](auto &p0, auto &p1) { return dot(p0.dir, ab) > dot(p1.dir, ab); });
++                ) buff1.push_back({d, cr.id});
++            }
++
++            std::sort(buff1.begin(), buff1.end(), [&](auto &p0, auto &p1) { return dot(p0.dir, ab) > dot(p1.dir, ab); });
+             buff0.insert(buff0.end(), buff1.begin(), buff1.end());
+         }
+ 
+@@ -169,12 +170,12 @@
+             auto& s  = mcurvs[ad.x()].sgmts[ad.y()];
+             auto uvA = get_face_uv(mnodes[s.fr_nid].loc, s.face_id, hm);
+             auto uvB = get_face_uv(mnodes[s.to_nid].loc, s.face_id, hm);
+-            METRIKO_CHECK(abs(uvA - uvB) > 1e-8, "zero-length segment at node {}", nid);
++            METRIKO_REQUIRE(abs(uvA - uvB) > 1e-8, "zero-length segment at node ", nid);
+             return s.fr_nid == nid ? uvB - uvA : uvA - uvB;
+         };
+ 
+         auto sort_by_rank = [&](auto rank) {
+-            rg::sort(mn.adj, [&](auto& a, auto& b) {
++            std::sort(mn.adj.begin(), mn.adj.end(), [&](auto& a, auto& b) {
+                 int rA = rank(get_fid(a));
+                 int rB = rank(get_fid(b));
+                 if (rA != rB) return rA < rB;
+@@ -198,7 +199,7 @@
+                 });
+             },
+             [&](const HmLocOnP& _) {
+-                rg::sort(mn.adj, [&](auto& a, auto& b) { return std::arg(get_dir(a)) < std::arg(get_dir(b)); });
++                std::sort(mn.adj.begin(), mn.adj.end(), [&](auto& a, auto& b) { return std::arg(get_dir(a)) < std::arg(get_dir(b)); });
+             },
+             [](const auto& _) { METRIKO_FAIL("unexpected location type"); }
+         }, mn.loc);
+@@ -215,33 +216,31 @@
+ 
+     vec<std::tuple<double, double, Msgmt>> candidates;
+ 
+-    auto sgs = vw::all(mg->mcurvs) |
+-               vw::filter([&](const Mcurv &c) { return c.id != id; }) |
+-               vw::filter([&](const Mcurv &c) { if (bgn) return hm.crnrs[mg->mports[c.id].crnr_id].vert() != hm.crnrs[mg->mports[id].crnr_id].vert(); return true; }) |
+-               vw::transform([](const Mcurv &c) -> const auto& { return c.sgmts; }) |
+-               vw::join |
+-               vw::filter([&](const auto &s) { return s.face_id == fid; });
+-
+-    for (auto &s: sgs) {
+-        double ab, cd;
+-        auto uvA = get_face_uv(mg->mnodes[s.fr_nid].loc, fid, hm);
+-        auto uvB = get_face_uv(mg->mnodes[s.to_nid].loc, fid, hm);
+-        if (find_strict_intersection(uv0, uv3, uvA, uvB, ab, cd, 0.)) candidates.emplace_back(ab, cd, s); // closed segments
++    for (const auto& curve : mg->mcurvs) {
++        if (curve.id == id) continue;
++        if (bgn && hm.crnrs[mg->mports[curve.id].crnr_id].vert() == hm.crnrs[mg->mports[id].crnr_id].vert()) continue;
++        for (const auto& segment : curve.sgmts) {
++            if (segment.face_id != fid) continue;
++            double ab, cd;
++            auto uvA = get_face_uv(mg->mnodes[segment.fr_nid].loc, fid, hm);
++            auto uvB = get_face_uv(mg->mnodes[segment.to_nid].loc, fid, hm);
++            if (find_strict_intersection(uv0, uv3, uvA, uvB, ab, cd, 0.))
++                candidates.emplace_back(ab, cd, segment);
++        }
+     }
+ 
+     auto resolve_fr_node = [&]() -> int {
+         if (!sgmts.empty()) return sgmts.back().to_nid;
+         auto l = to_chart_free(hm, fr);
+-        auto i = rg::find(mg->mnodes, l, &Mnode::loc);
+-        METRIKO_CHECK(i != mg->mnodes.end(), "start node of the curve must exist");
++        auto i = std::find_if(mg->mnodes.begin(), mg->mnodes.end(), [&](const Mnode& node) { return node.loc == l; });
++        METRIKO_REQUIRE(i != mg->mnodes.end(), "start node of the curve must exist");
+         return std::distance(mg->mnodes.begin(), i);
+     };
+ 
+-    Msgmt sg{
+-        .fr_nid  = resolve_fr_node(),
+-        .curv_id = id,
+-        .face_id = fid
+-    };
++    Msgmt sg;
++    sg.fr_nid = resolve_fr_node();
++    sg.curv_id = id;
++    sg.face_id = fid;
+ 
+     // determine to_nid
+     if (candidates.empty()) {
+@@ -262,19 +261,21 @@
+         }
+ 
+         // otherwise
+-        mg->mnodes.push_back(Mnode{.loc = ml});
++        mg->mnodes.push_back(Mnode{JunctionType::None, ml});
+         sg.to_nid = mg->mnodes.size() - 1;
+         sgmts.push_back(sg);
+     }
+     // intersection happens
+     else {
+-        auto [ab, cd, sg_cd] = rg::min(candidates, [](auto &a, auto &b) { return std::get<0>(a) < std::get<0>(b); });
+-        METRIKO_CHECK(ab >= TOLERANCE_EDGE_AB, "a curve passes too close to a vertex (not handled yet)");
++        auto [ab, cd, sg_cd] = *std::min_element(candidates.begin(), candidates.end(), [](auto &a, auto &b) { return std::get<0>(a) < std::get<0>(b); });
++        METRIKO_REQUIRE(ab >= TOLERANCE_EDGE_AB, "a curve passes too close to a vertex (not handled yet)");
+         bool cd_bgn_snappable = cd < TOLERANCE_EDGE_CD;
+         bool cd_end_snappable = cd > 1 - TOLERANCE_EDGE_CD;
+ 
+         auto& cv = mg->mcurvs[sg_cd.curv_id];
+-        auto it = rg::find_if(cv.sgmts, [&](const Msgmt& s) { return s.fr_nid == sg_cd.fr_nid && s.to_nid == sg_cd.to_nid; });
++        auto it = std::find_if(cv.sgmts.begin(), cv.sgmts.end(), [segment = sg_cd](const Msgmt& s) {
++            return s.fr_nid == segment.fr_nid && s.to_nid == segment.to_nid;
++        });
+         buff.end = true;
+ 
+         auto snap = [&](int nid) {
+@@ -304,7 +305,7 @@
+         if (cd_end_snappable && snap(it->to_nid)) { std::cout << "cd end snappable, fid: " << fid << std::endl; return; }
+ 
+         { // hit in middle case, or close to singular node
+-            auto mn = Mnode{.jt = JunctionType::T, .loc = HmLocOnP{fid, lerp(uv0, uv3, ab)}};
++            auto mn = Mnode{JunctionType::T, HmLocOnP{fid, lerp(uv0, uv3, ab)}};
+             mg->mnodes.push_back(mn);
+             auto nid = mg->mnodes.size() - 1;
+ 
+--- a/include/metriko/tutte/tutte_cutting.h
++++ b/include/metriko/tutte/tutte_cutting.h
+@@ -7,9 +7,7 @@
+ //
+ #ifndef METRIKO_TUTTE_CUTTING_H
+ #define METRIKO_TUTTE_CUTTING_H
+-#include <format>
+ #include <map>
+-#include <ranges>
+ #include <set>
+ #include <unordered_map>
+ #include "tutte.h"
+@@ -28,7 +26,7 @@
+ };
+ 
+ inline bool is_on_side(const vec<vec<int>>& sides, int vid, int sid) {
+-    return vid < sides.size() && rg::contains(sides[vid], sid);
++    return vid < sides.size() && metriko::detail::contains(sides[vid], sid);
+ }
+ 
+ inline int common_side(const vec<vec<int>>& sides, int vid0, int vid1) {
+@@ -48,8 +46,8 @@
+ 
+ // vertex chain along an original halfedge, tail -> head, split points included
+ inline vec<int> chain_of(const vec<EdgeSplits>& splits, Half h) {
+-    vec chain = { h.tail().id };
+-    for (const auto& [r, vid]: vw::reverse(splits[h.id])) chain.push_back(vid);  // descending r = tail -> head
++    std::vector chain = { h.tail().id };
++    for (auto it = splits[h.id].rbegin(); it != splits[h.id].rend(); ++it) chain.push_back(it->second);  // descending r = tail -> head
+     chain.push_back(h.head().id);
+     return chain;
+ }
+@@ -88,7 +86,7 @@
+         auto h = halfs.back();
+         halfs.pop_back();
+ 
+-        vec poly = {h};
++        std::vector poly = {h};
+         int sta = h.x();
+         int cur = h.y();
+ 
+@@ -107,7 +105,7 @@
+                 if (ang > best) { best = ang; best_it = it; }
+             }
+ 
+-            METRIKO_CHECK(best_it != halfs.end(), "open chain in face {}", f.id);
++            METRIKO_REQUIRE(best_it != halfs.end(), "open chain in face ", f.id);
+ 
+             poly.push_back(*best_it);
+             cur = best_it->y();
+@@ -116,7 +114,9 @@
+ 
+         /// 3: ear-clip the piece in the face plane (concave-capable, keeps CCW
+         ///    orientation so no flipped faces can be produced)
+-        auto cyc = poly | vw::transform([](const Row2i& p) { return p.x(); }) | rg::to<vec<int>>();
++        vec<int> cyc;
++        cyc.reserve(poly.size());
++        for (const auto& p : poly) cyc.push_back(p.x());
+ 
+         // interior angles of a CCW triangle in the face plane (all positive);
+         // negative for a CW triangle, so it also ranks invalid choices last
+@@ -129,7 +129,7 @@
+                              std::arg((b - c) / (a - c))});
+         };
+ 
+-        METRIKO_CHECK(cyc.size() >= 3, "polygon with {} vertices", cyc.size());
++        METRIKO_REQUIRE(cyc.size() >= 3, "polygon with ", cyc.size(), " vertices");
+ 
+         while (cyc.size() > 3) {
+             size_t n = cyc.size();
+@@ -164,7 +164,7 @@
+                 if (n == 4 && common_side(sides, vc, cyc[(k + 2) % n], va) >= 0) q -= penalty;
+                 if (q > best_q) { best_q = q; best_k = k; }
+             }
+-            METRIKO_CHECK(best_k != n, "ear clipping failed in face {} (polygon of {})", f.id, cyc.size());
++            METRIKO_REQUIRE(best_k != n, "ear clipping failed in face ", f.id, " (polygon of ", cyc.size(), ")");
+             tris.emplace_back(cyc[(best_k + n - 1) % n], cyc[best_k], cyc[(best_k + 1) % n]);
+             cyc.erase(cyc.begin() + (long)best_k);
+         }
+@@ -195,7 +195,7 @@
+         Half h  = e.half();
+         auto ch = chain_of(h_aux, h);
+         vec<double> rs = {1.}; // r = 1 at tail, 0 at head along h
+-        for (const auto& [r, _]: vw::reverse(h_aux[h.id])) rs.push_back(r);
++        for (auto it = h_aux[h.id].rbegin(); it != h_aux[h.id].rend(); ++it) rs.push_back(it->first);
+         rs.push_back(0.);
+         for (size_t k = 0; k + 1 < ch.size(); ++k) {
+             auto key = std::minmax(ch[k], ch[k + 1]);
+@@ -218,7 +218,7 @@
+             int a = tris[i][j];
+             int b = tris[i][(j + 1) % 3];
+             int c = tris[i][(j + 2) % 3];
+-            if (sg_set.contains(std::minmax(a, b))) return false;
++            if (sg_set.count(std::minmax(a, b))) return false;
+             int k = tri_of.at({b, a});
+             int d = tris[k][0] + tris[k][1] + tris[k][2] - a - b;
+             if (is_on_side(sides, d, s)) return false;
+@@ -280,7 +280,7 @@
+     std::map<int, vec<Row2i>> cuts; // face id -> segment endpoints
+ 
+     vec<SegRec> sgms; // flat annotation list; matched to cut halfedges at the end
+-    vec auxs(hm.nH, EdgeSplits{});
++    std::vector auxs(hm.nH, EdgeSplits{});
+ 
+     vec<Row3d> vpos;
+     for (auto p: hm.pos.rowwise()) { vpos.emplace_back(p); }
+@@ -291,7 +291,7 @@
+     vec<vec<int>> sides; // cut vertex -> tquad * side
+ 
+     auto vid_of = [&](int nid) -> int {
+-        if (!vid_of_nid.contains(nid)) {
++        if (!vid_of_nid.count(nid)) {
+             vid_of_nid[nid] = std::visit(overloaded{
+                 [&](const HmLocOnV& v) { return v.id; },
+                 [&](const auto& l) {
+@@ -322,7 +322,7 @@
+             len[k] = (get_ptloc_pos(hm, tm.tnodes[nids[k + 1]]) - get_ptloc_pos(hm, tm.tnodes[nids[k]])).norm();
+             total += len[k];
+         }
+-        METRIKO_CHECK(total >= EPS, "zero-length tedge");
++        METRIKO_REQUIRE(total >= EPS, "zero-length tedge");
+ 
+         double sum = 0;
+         for (int k = 0; k < nsgs; ++k) {
+@@ -335,17 +335,17 @@
+             for (int i: {i0, i1}) {
+                 if (i >= sides.size()) sides.resize(vpos.size());
+                 auto& ss = sides[i];
+-                if (!rg::contains(ss, sa)) ss.push_back(sa);
+-                if (!rg::contains(ss, sb)) ss.push_back(sb);
++                if (!metriko::detail::contains(ss, sa)) ss.push_back(sa);
++                if (!metriko::detail::contains(ss, sb)) ss.push_back(sb);
+             }
+             auto eo = try_get_edge(hm, fr, to);
+             auto fo = try_get_face(hm, fr, to);
+             auto t  = nsgs - k - 1;
+             if (!eo.has_value()) cuts[fo.value().id].emplace_back(i0, i1);
+             sgms.push_back({
+-                .i0 = i0, .i1 = i1,
+-                .d0 = HalfData{.v0 = v0,     .v1 = v1,     .thid = th.id,   .tqid = th.tqid, .order = k},
+-                .d1 = HalfData{.v0 = 1 - v1, .v1 = 1 - v0, .thid = th.twid, .tqid = tw.tqid, .order = t}
++                i0, i1,
++                HalfData{{}, v0,     v1,     th.id,   th.tqid, k},
++                HalfData{{}, 1 - v1, 1 - v0, th.twid, tw.tqid, t}
+             });
+         }
+     }
+@@ -354,7 +354,8 @@
+     for (Face f: hm.faces) {
+         const auto it    = cuts.find(f.id);
+         const bool cut   = it != cuts.end();
+-        const bool split = rg::any_of(f.halfs(), [&](Half h) { return !auxs[h.id].empty(); });
++        const auto halves = f.halfs();
++        const bool split = std::any_of(halves.begin(), halves.end(), [&](Half h) { return !auxs[h.id].empty(); });
+         if (!cut && !split) { auto [a, b, c] = f.verts(); tris.emplace_back(a.id, b.id, c.id); }
+         else face_cutting(f, cut ? it->second : vec<Row2i>{}, auxs, sides, vpos, tris);
+     }
+@@ -365,7 +366,7 @@
+     MatXi face_info = Eigen::Map<MatX3i>(tris[0].data(), tris.size(), 3);
+ 
+     auto hm_cut = std::make_unique<Hmesh>(vert_info, face_info);
+-    seam1     = vec(hm_cut->nE, false);
++    seam1     = std::vector(hm_cut->nE, false);
+     matching1 = VecXi::Zero(hm_cut->nE);
+     singular1 = VecXi::Zero(hm_cut->nV);
+     singular1.head(hm.nV) = singular0;
+@@ -388,7 +389,7 @@
+     data.clear();
+     for (auto& [i0, i1, d0, d1]: sgms) {
+         auto it = half_by_verts.find({i0, i1});
+-        METRIKO_CHECK(it != half_by_verts.end(), "no half between vertices");
++        METRIKO_REQUIRE(it != half_by_verts.end(), "no half between vertices");
+         d0.half = it->second;
+         d1.half = it->second.twin();
+         data.push_back(d0);
+--- a/include/metriko/tutte/tutte_params.h
++++ b/include/metriko/tutte/tutte_params.h
+@@ -42,17 +42,20 @@
+     const Hmesh& hm, // the sub hm
+     const Emesh& tm  // the org tm
+ ) {
+-    auto tq_rg = rg::equal_range(data, tqid, {}, &HalfData::tqid);
++    HalfData key;
++    key.tqid = tqid;
++    const auto tq = std::equal_range(data.begin(), data.end(), key,
++        [](const HalfData& a, const HalfData& b) { return a.tqid < b.tqid; });
+ 
+     std::unordered_set<int> rim;  // the tquad's own boundary, as halfedge ids
+-    for (auto& it: tq_rg) rim.insert(it.half.id);
++    for (auto it = tq.first; it != tq.second; ++it) rim.insert(it->half.id);
+ 
+     // find all faces
+     std::queue<int> queue;
+-    auto visit = vec(hm.nF, false);
+-
+-    for (auto& it: tq_rg){
+-        int fid = it.half.face().id;
++    auto visit = std::vector(hm.nF, false);
++
++    for (auto it = tq.first; it != tq.second; ++it) {
++        int fid = it->half.face().id;
+         queue.emplace(fid);
+         visit[fid] = true;
+     }
+@@ -62,7 +65,7 @@
+         queue.pop();
+         for (Half h0: f0.adjHalfs()) {
+             Face f1 = h0.twin().face();
+-            if (visit[f1.id] || rim.contains(h0.id)) continue;
++            if (visit[f1.id] || rim.count(h0.id)) continue;
+             queue.emplace(f1.id);
+             visit[f1.id] = true;
+         }
+@@ -77,7 +80,7 @@
+         if (!visit[f.id]) continue;
+         for (Half h: f.adjHalfs()) {
+             if (h.twin().isBoundary() || !visit[h.twin().face().id]) continue;
+-            if (rim.contains(h.id) || rim.contains(h.twin().id)) continue;
++            if (rim.count(h.id) || rim.count(h.twin().id)) continue;
+             fan[fan_of(h.next().crnr().id)] = fan_of(h.twin().prev().crnr().id);  // corners at h.tail()
+             fan[fan_of(h.prev().crnr().id)] = fan_of(h.twin().next().crnr().id);  // corners at h.head()
+         }
+@@ -110,9 +113,12 @@
+     for (int i = 0; i < 4; i++) {
+         for (int thid: tm.tquads[tqid].thids(i)) {
+             auto x = tm.thalfs[thid].x;
+-            for (auto& it: rg::equal_range(tq_rg, thid, {}, &HalfData::thid)) {
+-                auto val = x * it.v0;
+-                auto row = reps[it.half.next().crnr().id];
++            key.thid = thid;
++            const auto side = std::equal_range(tq.first, tq.second, key,
++                [](const HalfData& a, const HalfData& b) { return a.thid < b.thid; });
++            for (auto it = side.first; it != side.second; ++it) {
++                auto val = x * it->v0;
++                auto row = reps[it->half.next().crnr().id];
+                 UV(row, 0) = val * dir.real() + sum.real();
+                 UV(row, 1) = val * dir.imag() + sum.imag();
+             }
+@@ -123,13 +129,13 @@
+ 
+     Eigen::SparseLU<SprsD> lu;
+     lu.compute(boundary_snap_laplacian(Hmesh(V, F, true)));
+-    METRIKO_CHECK(lu.info() == Eigen::Success, "singular Tutte system in patch {}", tqid);
++    METRIKO_REQUIRE(lu.info() == Eigen::Success, "singular Tutte system in patch ", tqid);
+     MatXd uv = lu.solve(UV);
+-    METRIKO_CHECK(uv.allFinite(), "nonfinite Tutte map in patch {}", tqid);
++    METRIKO_REQUIRE(uv.allFinite(), "nonfinite Tutte map in patch ", tqid);
+     // The Dirichlet rows are prescribed exactly. Sparse elimination can
+     // shift them just outside a thin boundary triangle at a T-junction.
+-    for (const auto& it : tq_rg) {
+-        const int row = reps[it.half.next().crnr().id];
++    for (auto it = tq.first; it != tq.second; ++it) {
++        const int row = reps[it->half.next().crnr().id];
+         uv.row(row) = UV.row(row);
+     }
+     return {Patch{tqid, std::move(V), std::move(uv), std::move(F), {}}, std::move(fids)};
+@@ -161,7 +167,7 @@
+     MatXd& uv_all
+ ) {
+     vec<int> nextH; // the halfedges to the other tquad
+-    vec visit(hm.nE, false);
++    std::vector visit(hm.nE, false);
+     std::queue<Half> Q;
+     Q.push(half_in);
+     if (flag[half_in.face().id]) return nextH;
+@@ -241,7 +247,7 @@
+         uv_tq[i] = embedding_tutte_for_tquad(i, data, hm, tm);
+     }
+ 
+-    auto flag = vec(hm.nF, false);
++    auto flag = std::vector(hm.nF, false);
+     std::stack<int> stack;
+ 
+     std::unordered_map<Half, const HalfData*, HalfHash> data_by_half;
+@@ -251,7 +257,7 @@
+     { // 1: process the first tquad
+         auto h = data.begin()->half;
+         auto i = data.begin()->tqid;
+-        vec b(hm.nH, false);
++        std::vector b(hm.nH, false);
+         for (auto& d: data) { if (d.tqid == i) b[d.half.id] = true; }
+         for (auto nh: sequential_mapping(hm, uv_tq[i], h, b, seam, flag, uv)) stack.emplace(nh);
+     }
+@@ -262,13 +268,13 @@
+         if (flag[h.face().id]) continue;
+ 
+         auto it = data_by_half.find(h);
+-        METRIKO_CHECK(it != data_by_half.end(), "no half data for this half");
++        METRIKO_REQUIRE(it != data_by_half.end(), "no half data for this half");
+ 
+         auto  curr = it->second;
+         auto& uv_curr = uv_tq[curr->tqid];
+         apply_transition(h, uv, uv_curr);
+ 
+-        vec b(hm.nH, false);
++        std::vector b(hm.nH, false);
+         for (auto& d: data) { if (d.tqid == curr->tqid) b[d.half.id] = true; }
+         for (auto nh: sequential_mapping(hm, uv_curr, h, b, seam, flag, uv)) stack.emplace(nh);
+     }
+--- a/include/metriko/tutte/tutte_slim.h
++++ b/include/metriko/tutte/tutte_slim.h
+@@ -34,7 +34,7 @@
+     vec<int>       org(n);
+     for (int f = 0; f < nf; ++f) for (int j = 0; j < 3; ++j) org[hc.idx(f, j)] = hm.idx(f, j);
+ 
+-    auto copy_at = [&](Face f, Vert v) { for (int j = 0; j < 3; ++j) if (hm.idx(f.id, j) == v.id) return hc.idx(f.id, j); METRIKO_FAIL("vertex {} is not on face {}", v.id, f.id); };
++    auto copy_at = [&](Face f, Vert v) { for (int j = 0; j < 3; ++j) if (hm.idx(f.id, j) == v.id) return hc.idx(f.id, j); METRIKO_FAIL("vertex ", v.id, " is not on face ", f.id); };
+     auto uv_at   = [&](int k) { return complex(uv0(k, 0), uv0(k, 1)); };
+ 
+     double gap = 0;
+@@ -57,7 +57,7 @@
+             links[b].push_back({a, std::conj(r), -std::conj(r) * t});
+         }
+     }
+-    METRIKO_CHECK(gap < 1e-6, "the seam transitions are not integer (off by {})", gap);
++    METRIKO_REQUIRE(gap < 1e-6, "the seam transitions are not integer (off by ", gap, ")");
+ 
+     // 2: one free point per vertex of hm: its first copy, the others follow it. the cones stay where they are, and so
+     //    does any vertex whose transitions do not close around it
+@@ -114,7 +114,7 @@
+         const Row3d c = hc.pos.row(hc.idx(f, 2)) - a;
+         const double length = b.norm();
+         area(f) = b.cross(c).norm();
+-        METRIKO_CHECK(area(f) > 0, "degenerate SLIM triangle {}", f);
++        METRIKO_REQUIRE(area(f) > 0, "degenerate SLIM triangle ", f);
+         const double x = b.dot(c) / length;
+         dx.row(f) << -1 / length, 1 / length, 0;
+         dy.row(f) << (x - length) / area(f), -x / area(f), length / area(f);
+@@ -175,7 +175,7 @@
+     VecXd  z  = shrink(uv0);
+     MatXd  uv = expand(z);
+     double e  = energy(uv);
+-    METRIKO_CHECK(std::isfinite(e), "invalid initial SLIM map");
++    METRIKO_REQUIRE(std::isfinite(e), "invalid initial SLIM map");
+     int    small = 0;
+ 
+     for (int it = 0; it < max_iter; ++it) {
+@@ -210,7 +210,7 @@
+             for (int i = 0; i < 2; ++i) w(i) = std::abs(s(i) - 1) < 1e-8 ? 2. : std::sqrt((s(i) - std::pow(s(i), -3)) / (s(i) - 1));
+             Eigen::Matrix2d W = U * w.asDiagonal() * U.transpose();
+ 
+-            // the residual W (J - R) = Wb B z - vec(W (R - C)), row by row
++            // the residual W (J - R) = Wb B z - std::vector(W (R - C)), row by row
+             Eigen::Matrix4d Wb = Eigen::Matrix4d::Zero();
+             Wb(0, 0) = W(0, 0); Wb(0, 2) = W(0, 1); Wb(1, 1) = W(0, 0); Wb(1, 3) = W(0, 1);
+             Wb(2, 0) = W(1, 0); Wb(2, 2) = W(1, 1); Wb(3, 1) = W(1, 0); Wb(3, 3) = W(1, 1);
+@@ -244,7 +244,7 @@
+         if (llt.info() == Eigen::Success) zd = llt.solve(rhs);
+         else {
+             ldlt.compute(K);
+-            METRIKO_CHECK(ldlt.info() == Eigen::Success, "the slim system is singular");
++            METRIKO_REQUIRE(ldlt.info() == Eigen::Success, "the slim system is singular");
+             zd = ldlt.solve(rhs);
+         }
+         MatXd dst = expand(zd);
+--- a/README.md
++++ b/README.md
+@@ -23,7 +23,7 @@
+ 
+ ## Building with Eigen
+ 
+-The header-only library and its tests require CMake 3.28 or newer, a C++23
++The header-only library and its tests require CMake 3.28 or newer, a C++17
+ compiler and standard library (including `<expected>` and `<print>`), and
+ Eigen with its CMake package. The default build uses Eigen alone. It does
+ not download dependencies or require submodules.
+@@ -72,6 +72,11 @@
+ }
+ ```
+ 
++The C++17 interface returns `metriko::QuadrangulationResult`. Callers
++using `auto`, the boolean test, `->`, `*`, `has_value()`, `value()` and
++`error()` can keep the same calling pattern. Code naming the original
++`std::expected` type must use `auto` or the new result type.
++
+ ### Demo
+ The demo in `example/` shows the input and the quads coloured by patch ([polyscope](https://polyscope.run/), as a submodule).
+ ```
+--- a/test/test_remesh.cpp
++++ b/test/test_remesh.cpp
+@@ -20,7 +20,7 @@
+             if (!directed.emplace(a, b).second) return false;
+         }
+     }
+-    for (auto [a, b] : directed) if (!directed.contains({b, a})) return false;
++    for (auto [a, b] : directed) if (!directed.count({b, a})) return false;
+     return V.rows() - Q.rows() == euler; // closed quad meshes have E = 2F
+ }
+ 
+@@ -36,8 +36,8 @@
+     for (int i=0; i<x.size(); ++i) {
+         const int h = 2*i;
+         tm.tedges.push_back({i, {i, (i+1)%6}});
+-        tm.thalfs.emplace_back(&tm,h,h+1,i,0,true,false,false,x[i],1.);
+-        tm.thalfs.emplace_back(&tm,h+1,h,i,1,false,false,false,x[i],1.);
++        tm.thalfs.push_back({&tm,h,h+1,i,0,true,false,false,x[i],1.});
++        tm.thalfs.push_back({&tm,h+1,h,i,1,false,false,false,x[i],1.});
+     }
+     validate_quantization(tm,x);
+     tm.collapse_thalf(2);
+@@ -66,7 +66,8 @@
+     CHECK(closed_quads(result->pos, result->idx, 2));
+     CHECK(result->val.rows() == result->idx.rows() && result->val.minCoeff() >= 0);
+     CHECK(!compute_quadrangulation(V, F.topRows(11), scale));
+-    CHECK(!compute_quadrangulation(V, F, 0));
++    const auto invalid = compute_quadrangulation(V, F, 0);
++    CHECK(!invalid.has_value() && !invalid.error().empty());
+     return 0;
+ }
+ 
+@@ -85,7 +86,7 @@
+             CHECK(im.hmesh && im.mgrph && im.emesh);
+             CHECK(validate_no_crossing(*im.emesh, "test") == 0);
+             CHECK(closed_quads(im.q_pos, im.q_idx, im.hmesh->nEularChars));
+-            CHECK(rg::all_of(im.q_ports, [](const qex::Qport& p) { return p.isConnected; }));
++            CHECK(std::all_of(im.q_ports.begin(), im.q_ports.end(), [](const qex::Qport& p) { return p.isConnected; }));
+             for (const auto& [qhalfs]: im.q_faces) CHECK(qhalfs.size() == 4);
+             CHECK(im.q_idx.rows() == (int)im.q_faces.size() && im.q_val.rows() == im.q_idx.rows());
+             CHECK((im.q_val.col(0).array() >= 0).all());

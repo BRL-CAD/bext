@@ -191,12 +191,20 @@ staged build copy rather than the source snapshot.
 
 ## QuadriFlow for experimental quad remeshing
 
+[QuadriFlow](https://github.com/hjwdzh/QuadriFlow) implements the method of
+Jingwei Huang, Yichao Zhou, Matthias Niessner, Jonathan Shewchuk and Leonidas
+Guibas, [QuadriFlow: A Scalable and Robust Method for Quadrangulation](https://doi.org/10.1111/cgf.13498)
+(2018). Its field construction builds on Wenzel Jakob, Marco Tarini,
+Daniele Panozzo and Olga Sorkine-Hornung,
+[Instant Field-Aligned Meshes](https://rgl.epfl.ch/publications/Jakob2015Instant)
+(2015), implemented in [Instant Meshes](https://github.com/wjakob/instant-meshes).
+
 Place the standalone Boost-free library in `quadriflow/QuadriFlow`.
 From the bext source directory, build it and its prerequisites with
 
 ```sh
-git clone https://github.com/starseeker/quadriflow.git quadriflow/QuadriFlow
-git -C quadriflow/QuadriFlow checkout --detach e813668f90ddb5bd35b83722c6681b66dd166c67
+git clone --branch brlcad https://github.com/BRL-CAD/QuadriFlow.git quadriflow/QuadriFlow
+git -C quadriflow/QuadriFlow checkout --detach 393f8da239659ebc326de1085ead44ca98292a15
 cmake --preset minimal -B build/quadriflow -DCMAKE_BUILD_TYPE=Release
 cmake --build build/quadriflow --target QUADRIFLOW_BLD --config Release
 ```
@@ -206,6 +214,34 @@ can use `find_package(QuadriFlow CONFIG REQUIRED)` and link
 `QuadriFlow::quadriflow`. Set `-DBUILD_STATIC_LIBS=ON` for the additional
 `QuadriFlow::quadriflow_static` target. Use `-DENABLE_QUADRIFLOW=OFF` to
 skip the local build.
+
+## Metriko for quad layouts and NURBS charts
+
+Saki Komikado's [Metriko](https://github.com/komietty/metriko) implements
+[Quantized Global Parametrization](https://www.graphics.rwth-aachen.de/media/papers/campen_sa2015_qgp_medium.pdf)
+by Marcel Campen, David Bommes and Leif Kobbelt (2015). The BRL-CAD
+patches add feature-constrained NURBS charts that can also be built
+directly from triangle connectivity.
+
+Use a clean local snapshot of the BRL-CAD fork. The wrapper applies the
+Eigen-only build, layout, NURBS and packaging patches to its build copy.
+The final `cxx17.patch` adapts both the remesher and the NURBS headers.
+The Polyscope submodule is unnecessary.
+
+```sh
+git clone https://github.com/BRL-CAD/metriko.git metriko/metriko
+git -C metriko/metriko checkout --detach 7932da98f2850924540bbac6fbb6bce736ebb23a
+cmake --preset minimal -B build/metriko -DCMAKE_BUILD_TYPE=Release
+cmake --build build/metriko --target METRIKO_BLD --config Release
+```
+
+Metriko is a header-only build dependency. Add the build's `noinstall`
+prefix to `CMAKE_PREFIX_PATH`, use `find_package(Metriko CONFIG REQUIRED)`
+and link `Metriko::metriko`. This target requires Eigen and C++17.
+The remesher returns `metriko::QuadrangulationResult`. Use `auto` for the
+result, check it before dereferencing and read `error()` on failure.
+Consumers of the optional `metriko/nurbs` headers also supply openNURBS.
+Use `-DENABLE_METRIKO=OFF` to skip this snapshot.
 
 ## Additional Qt modules
 
