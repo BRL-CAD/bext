@@ -225,7 +225,10 @@ directly from triangle connectivity.
 
 Use a clean local snapshot of the BRL-CAD fork. The wrapper applies the
 Eigen-only build, layout, NURBS and packaging patches to its build copy.
-The final `cxx17.patch` adapts both the remesher and the NURBS headers.
+The `cxx17.patch` adapts both the remesher and the NURBS headers.
+The chart extensions support compact grid growth and optional branch
+guidance. Callers can supply an indexed skeleton with node positions,
+neighbors and vertex assignments. Metriko has no dependency on GEL.
 The Polyscope submodule is unnecessary.
 
 ```sh

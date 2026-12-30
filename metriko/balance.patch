@@ -1,0 +1,249 @@
+--- a/example/nurbs/feature_charts.h
++++ b/example/nurbs/feature_charts.h
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: MPL-2.0
+ #pragma once
+ #include "regrowth.h"
++
++#define METRIKO_NURBS_BALANCED_BLOCKS 1
+ #include <map>
+ 
+ namespace metriko::nurbs::feature {
+@@ -135,6 +137,7 @@
+     vec<Segment> segments;
+     vec<Patch> patches;
+     vec<double> patch_bounds;
++    bool repacked = false;
+     size_t creases = 0, collars = 0, eligible = 0, pairs = 0, unpaired = 0;
+     double bound = 0;
+ };
+@@ -147,7 +150,7 @@
+     std::map<Side, std::pair<int, int>> sides;
+     vec<bool> taken;
+ 
+-    bool grow(Grid& grid, const std::set<int>& used) {
++    vec<int> extension(const Grid& grid, const std::set<int>& used) const {
+         vec<int> row;
+         std::set<int> cells;
+         const auto& last = grid.back();
+@@ -155,25 +158,92 @@
+             const int a = last[i - 1], b = last[i];
+             auto it = sides.find({a, b});
+             if (it == sides.end() || mesh.sharp.count(key(a, b)))
+-                return false;
++                return {};
+             const auto [id, k] = it->second;
+             if (taken[id] || !cells.insert(id).second)
+-                return false;
++                return {};
+             const auto& q = quads[id];
+             const int left = q[(k + 3) % 4], right = q[(k + 2) % 4];
+             if (row.empty())
+                 row.push_back(left);
+             else if (row.back() != left || mesh.sharp.count(key(a, left)))
+-                return false;
++                return {};
+             if (used.count(left) || used.count(right))
+-                return false;
++                return {};
+             row.push_back(right);
+         }
+         if (std::set<int>(row.begin(), row.end()).size() != row.size())
++            return {};
++        return row;
++    }
++
++    static void rotate(Grid& grid) {
++        Grid rotated(grid.front().size());
++        for (const auto& row : grid)
++            for (size_t j = 0; j < row.size(); ++j)
++                rotated[row.size() - 1 - j].push_back(row[j]);
++        grid.swap(rotated);
++    }
++
++    void commit(Grid& grid, std::set<int>& used, vec<int> row) {
++        const auto& last = grid.back();
++        for (size_t i = 1; i < last.size(); ++i)
++            taken[sides.at({last[i - 1], last[i]}).first] = true;
++        used.insert(row.begin(), row.end());
++        grid.push_back(std::move(row));
++    }
++
++    // Compare physical footprints, independent of units and sampling
++    // density. The diagonal cross product gives twice the vector area
++    // of a cell. A folded cell contributes less useful area.
++    double cost(const Grid& grid) const {
++        const auto& p = mesh.points;
++        double length = 0, twice_area = 0;
++        for (size_t y = 0; y < grid.size(); ++y)
++            for (size_t x = 0; x < grid[y].size(); ++x) {
++                const auto& a = p[grid[y][x]];
++                if (x && (!y || y + 1 == grid.size()))
++                    length += (a - p[grid[y][x - 1]]).norm();
++                if (y && (!x || x + 1 == grid[y].size()))
++                    length += (a - p[grid[y - 1][x]]).norm();
++                if (x && y) {
++                    const Row3d u = a - p[grid[y - 1][x - 1]];
++                    const Row3d v = p[grid[y][x - 1]] - p[grid[y - 1][x]];
++                    twice_area += u.cross(v).norm();
++                }
++            }
++        return twice_area > 0 ? length * length / twice_area : std::numeric_limits<double>::infinity();
++    }
++
++    // Commit just one complete row per round. Restore the seed frame
++    // before the next comparison so ties have a stable direction.
++    bool balance(Grid& grid, std::set<int>& used, size_t max_cells) {
++        int winner = -1;
++        double best = std::numeric_limits<double>::infinity();
++        vec<int> row;
++        for (int side = 0; side < 4; ++side) {
++            if (grid.size() * (grid.front().size() - 1) <= max_cells) {
++                auto trial = extension(grid, used);
++                if (!trial.empty()) {
++                    grid.push_back(std::move(trial));
++                    const double score = cost(grid);
++                    if (score < best) {
++                        best = score;
++                        winner = side;
++                        row = std::move(grid.back());
++                    }
++                    grid.pop_back();
++                }
++            }
++            rotate(grid);
++        }
++        if (winner < 0)
+             return false;
+-        grid.push_back(std::move(row));
+-        for (int id : cells)
+-            taken[id] = true;
++        for (int i = 0; i < winner; ++i)
++            rotate(grid);
++        commit(grid, used, std::move(row));
++        for (int i = winner; i < 4; ++i)
++            rotate(grid);
+         return true;
+     }
+ 
+@@ -184,7 +254,7 @@
+                 sides.emplace(Side{q[i][j], q[i][(j + 1) % 4]}, std::pair{i, j});
+     }
+     template<class AppendT>
+-    void emit(int step, AppendT append) {
++    void emit(int step, AppendT append, bool balanced = false) {
+         // Chart::locate scans the chart's triangles at every sample.
+         // Bound that work even for an arbitrarily long regular strip.
+         constexpr size_t max_cells = 64;
+@@ -195,14 +265,18 @@
+             const auto& q = quads[i];
+             Grid grid{{q[0], q[1]}, {q[3], q[2]}};
+             std::set<int> used(q.begin(), q.end());
+-            for (int side = 0; side < 4; ++side) {
+-                while (grid.size() * (grid.front().size() - 1) <= max_cells && grow(grid, used))
+-                    used.insert(grid.back().begin(), grid.back().end());
+-                Grid rotated(grid.front().size());
+-                for (const auto& row : grid)
+-                    for (size_t j = 0; j < row.size(); ++j)
+-                        rotated[row.size() - 1 - j].push_back(row[j]);
+-                grid.swap(rotated);
++            if (balanced) {
++                while (balance(grid, used, max_cells)) {}
++            } else {
++                for (int side = 0; side < 4; ++side) {
++                    while (grid.size() * (grid.front().size() - 1) <= max_cells) {
++                        auto row = extension(grid, used);
++                        if (row.empty())
++                            break;
++                        commit(grid, used, std::move(row));
++                    }
++                    rotate(grid);
++                }
+             }
+             append(grid, step);
+         }
+@@ -292,7 +366,7 @@
+ 
+ inline Layout build(const MatXd& v, const MatXi& f, double angle, double limit, bool allow_open = false,
+                     CellPartition* cells = nullptr, Exchanges* exchanges = nullptr, Regrowth* guidance = nullptr, bool coherent = false,
+-                    const BranchGuide* field = nullptr, bool cut = false) {
++                    const BranchGuide* field = nullptr, bool cut = false, bool balanced = false) {
+     METRIKO_REQUIRE(limit >= 0 && std::isfinite(limit), "invalid feature chart tolerance");
+     Mesh mesh(v, f, angle, allow_open);
+     Layout result;
+@@ -405,11 +479,25 @@
+     vec<std::pair<Grid, int>> grids;
+     auto emit = [&](const Grid& grid, int step) {
+         append(grid, step, result.patches, result.patch_bounds);
+-        if (cells)
++        if (cells || balanced)
+             grids.emplace_back(grid, step);
+     };
+-    Blocks(mesh, kites).emit(1, emit);
+-    Blocks(mesh, pairs.quads).emit(2, emit);
++    auto pack = [&](auto append_grid, bool compact) {
++        Blocks(mesh, kites).emit(1, append_grid, compact);
++        Blocks(mesh, pairs.quads).emit(2, append_grid, compact);
++    };
++    pack(emit, balanced);
++    if (balanced) {
++        // Comparing the integer grids is cheaper than repeating the
++        // downstream fits on unchanged layouts such as isolated cells.
++        size_t index = 0;
++        pack([&](const Grid& grid, int step) {
++            if (index >= grids.size() || grids[index].second != step || grids[index].first != grid)
++                result.repacked = true;
++            ++index;
++        }, false);
++        result.repacked |= index != grids.size();
++    }
+     // Append interior segments last so enabling reassignment cannot
+     // renumber existing seams. Reuse the original diagonal and midpoint
+     // logic, including half edges at the ends of a feature chain.
+--- a/example/nurbs/test_regularity.cpp
++++ b/example/nurbs/test_regularity.cpp
+@@ -551,6 +551,35 @@
+     return 0;
+ }
+ 
++static int test_balanced_blocks() {
++    using namespace nurbs::feature;
++    // An L with one extra row: growing north first makes a strip of
++    // three. A wider first row permits a compact two by two block.
++    MatXd v(11, 3);
++    for (int i = 0; i < v.rows(); ++i)
++        v.row(i) << i % 3, i / 3, 0;
++    const vec<Quad> q{{0,1,4,3}, {1,2,5,4}, {3,4,7,6}, {4,5,8,7}, {6,7,10,9}};
++    MatXi f(2*q.size(), 3);
++    for (size_t i = 0; i < q.size(); ++i) {
++        f.row(2*i) << q[i][0], q[i][1], q[i][2];
++        f.row(2*i+1) << q[i][0], q[i][2], q[i][3];
++    }
++    Mesh mesh(v, f, 45, true);
++    auto sizes = [&](bool balanced) {
++        vec<size_t> result;
++        Blocks(mesh, q).emit(2, [&](const Grid& g, int) {
++            result.push_back((g.size()-1) * (g.front().size()-1));
++        }, balanced);
++        return result;
++    };
++    CHECK(sizes(false) == vec<size_t>({3, 2}));
++    CHECK(sizes(true) == vec<size_t>({4, 1}));
++    mesh.sharp.insert(key(1,4));
++    mesh.sharp.insert(key(4,7));
++    CHECK(sizes(true) == vec<size_t>({3, 2}));
++    return 0;
++}
++
+ static int test_feature_charts() {
+     namespace feature = nurbs::feature;
+     MatXd v(6, 3);
+@@ -780,7 +809,7 @@
+     ON::Begin();
+     const int result = test_partition() || test_shared_map() || test_repartition() || test_strip() ||
+                        test_interior_path() || test_reparameterization() || test_collars() || test_regrowth() ||
+-                       test_matching() ||
++                       test_matching() || test_balanced_blocks() ||
+                        test_feature_charts() || test_regions() ||
+                        test_reassignment() || test_fold();
+     ON::End();

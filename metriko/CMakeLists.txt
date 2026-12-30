@@ -6,7 +6,11 @@ if (ENABLE_METRIKO)
 
   # Keep the pinned checkout pristine. The NURBS tools and their tests
   # remain optional, so installing the headers needs only Eigen.
-  set(METRIKO_PATCH_FILES eigen-only.patch layout.patch nurbs.patch install.patch cxx17.patch reassign.patch matching.patch regrowth.patch coherence.patch)
+  set(METRIKO_PATCH_FILES
+    eigen-only.patch layout.patch nurbs.patch install.patch cxx17.patch
+    reassign.patch matching.patch regrowth.patch coherence.patch
+    branches.patch balance.patch
+  )
   bext_patch_command(METRIKO_PATCH_COMMAND ${METRIKO_PATCH_FILES})
   foreach(patch IN LISTS METRIKO_PATCH_FILES)
     set_property(DIRECTORY APPEND PROPERTY BEXT_REGISTERED_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${patch}")
