@@ -143,6 +143,12 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 1 --verbose
 
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ matrix.platform }}-${{ matrix.build_type }}
+
       - name: Validate finalized supply-chain metadata
         uses: ./.github/actions/validate-supply-chain
         with:

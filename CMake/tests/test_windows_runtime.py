@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import subprocess
 import tempfile
 import unittest
 
@@ -89,6 +90,19 @@ class WindowsRuntimeTests(unittest.TestCase):
     def bundle(self):
         RUNTIME.bundle(self.config, ["bin/consumer.exe"], self.noinstall_files)
         return RUNTIME.read_json(self.config["inventory"])
+
+    def test_configuration_rejects_an_unselected_interpreter(self):
+        script = self.root / "configure-runtime.cmake"
+        script.write_text(
+            'cmake_minimum_required(VERSION 3.26)\n'
+            f'include("{(SOURCE / "CMake/BextWindowsRuntime.cmake").as_posix()}")\n'
+            'set(WIN32 ON)\n'
+            'set(Python3_EXECUTABLE "")\n'
+            'bext_configure_windows_runtime()\n')
+        result = subprocess.run(["cmake", "-P", str(script)], cwd=self.root,
+                                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("requires a selected Python interpreter", " ".join(result.stdout.split()))
 
     def test_import_table_and_invalid_images(self):
         self.assertEqual(RUNTIME.pe_imports(self.prefix / "bin/consumer.exe"), ["libfixture.dll"])

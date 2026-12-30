@@ -1,4 +1,4 @@
-bext_package(python OUTPUT noinstall GROUPS APPLESEED OSPRAY QT)
+bext_package(python OUTPUT noinstall GROUPS APPLESEED BRLCAD OSPRAY QT)
 
 bext_sbom_component("python/cpython"
   UPSTREAM_URL "https://github.com/python/cpython"

@@ -416,8 +416,8 @@ if(BEXT_WINDOWS_RUNTIME_CONFIG)
     --config "${BEXT_WINDOWS_RUNTIME_CONFIG}" --files "${runtime_inputs}"
     --noinstall-files "${runtime_noinstall_inputs}"
     RESULT_VARIABLE runtime_result)
-  if(NOT runtime_result EQUAL 0)
-    message(FATAL_ERROR "Unable to bundle Windows runtime dependencies")
+  if(NOT runtime_result STREQUAL "0")
+    message(FATAL_ERROR "Unable to bundle Windows runtime dependencies (${runtime_result})")
   endif()
   file(READ "${runtime_inventory}" runtime_content)
   string(JSON runtime_count LENGTH "${runtime_content}" files)

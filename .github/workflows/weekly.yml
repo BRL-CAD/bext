@@ -179,6 +179,12 @@ jobs:
         run: |
           cmake --build build --config Release --parallel 1
 
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ github.job }}
+
   windows_std_tools_debug:
     needs: changes
     if: needs.changes.outputs.run == 'true'
@@ -220,3 +226,9 @@ jobs:
         shell: cmd
         run: |
           cmake --build build --config Debug --parallel 1
+
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ github.job }}

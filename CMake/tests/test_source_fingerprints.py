@@ -158,7 +158,7 @@ class SourceFingerprintTests(unittest.TestCase):
         command = Path(sys.executable).as_posix() + ';' + failed_reset.as_posix()
         output = self.configure('-DTEST_RESET_COMMAND=' + command, success=False)
         self.assertIn('Cannot reset', output)
-        self.assertIn('requested reset failure', output)
+        self.assertIn('requested reset failure', ' '.join(output.split()))
         self.assertTrue(self.marker.exists())
         self.assertTrue(self.reset_pending.exists())
         self.assertEqual(self.stamp.read_text(), old_stamp)

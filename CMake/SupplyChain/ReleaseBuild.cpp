@@ -316,6 +316,7 @@ void run_target(const Json &plan, const fs::path &logs, const std::string &targe
   std::cout << "Building " << target << std::endl;
   std::ofstream log(logs / (target + ".log"), std::ios::binary | std::ios::app);
   if (!log) throw std::runtime_error("unable to open the build log for " + target);
+  log << "Command: " << Json(command).dump() << std::endl;
   const ProcessResult process = run_process(command, {}, std::chrono::seconds::zero(),
     [&log](std::string_view chunk) {
       log.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
@@ -323,7 +324,12 @@ void run_target(const Json &plan, const fs::path &logs, const std::string &targe
       std::cout.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
       std::cout.flush();
     }, true);
-  if (process.exit_code) throw std::runtime_error(target + " failed; working files and logs were retained");
+  if (process.exit_code) {
+    const std::string failure = target + " failed (exit " + std::to_string(process.exit_code) +
+      "); working files and logs were retained";
+    log << failure << std::endl;
+    throw std::runtime_error(failure);
+  }
 }
 
 void release_build(const Json &plan)

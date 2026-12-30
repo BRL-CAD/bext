@@ -93,7 +93,7 @@ can be applied without the later art rendering enhancements.
 | `proj` | `USE_GDAL` | `install` | `patch`, `sqlite3` | [repository](https://github.com/BRL-CAD/PROJ) |
 | `pugixml` | `USE_BRLCAD`, `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pugixml) |
 | `pystring` | `USE_APPLESEED` | `install` | `patch` | [repository](https://github.com/BRL-CAD/pystring) |
-| `python` | `USE_APPLESEED`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
+| `python` | `USE_APPLESEED`, `USE_BRLCAD`, `USE_OSPRAY`, `USE_QT` | `noinstall` | `patch`, `zlib` | [repository](https://github.com/BRL-CAD/cpython.git) |
 | `qt` | `USE_QT` | `install` | `patch`, `jpeg`, `png`, `zlib` | [repository](https://github.com/BRL-CAD/qt) |
 | `quadriflow` | `USE_BRLCAD` | `install` | `eigen` | [repository](https://github.com/BRL-CAD/QuadriFlow.git) |
 | `re2c` | `USE_BRLCAD` | `noinstall` | `patch` | [repository](https://github.com/BRL-CAD/re2c) |

@@ -59,6 +59,12 @@ jobs:
         run: |
           cmake --build build --parallel 1 --verbose
 
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ github.job }}
+
         # TODO - if the loading isn't too extreme, it would be good to do a BRL-CAD
         # build against the output of this...
 #     - name: Build - BRL-CAD
@@ -104,6 +110,12 @@ jobs:
           export PATH="$GITHUB_WORKSPACE:$PATH"
           cmake --build build --parallel 1 --verbose
 
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ github.job }}
+
 
   osx_debug:
     name: macOS Clang Debug Build
@@ -135,3 +147,9 @@ jobs:
         run: |
           export PATH="$GITHUB_WORKSPACE:$PATH"
           cmake --build build --parallel 1 --verbose
+
+      - name: Report build failure
+        if: failure()
+        uses: ./.github/actions/report-build-failure
+        with:
+          artifact-name: build-failure-${{ github.job }}

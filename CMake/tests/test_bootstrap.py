@@ -248,6 +248,36 @@ file(WRITE "${CMAKE_BINARY_DIR}/result" "${Python3_EXECUTABLE}\\n${NINJA_EXECUTA
         python, _ = self.configure('-DENABLE_PYTHON=ON')
         self.assertEqual(python, self.root / 'build/private/python/python.exe')
 
+    def test_brlcad_selects_python_without_optional_stacks(self):
+        top_level = (SOURCE / 'CMakeLists.txt').read_text()
+        selection = top_level.split('include(CMake/BextBuildTools.cmake)', 1)[1]
+        selection = selection.split('# zlib-ng compatibility', 1)[0]
+        python_wrapper = self.root / 'python'
+        python_wrapper.mkdir()
+        shutil.copy2(SOURCE / 'python/BextPackage.cmake', python_wrapper)
+        (python_wrapper / 'CMakeLists.txt').write_text(
+            'file(WRITE "${CMAKE_BINARY_DIR}/python-added" "${ENABLE_PYTHON}")\n')
+        declaration = next(line for line in top_level.splitlines()
+                           if line.startswith('add_project(python'))
+        fixture = self.root / 'CMakeLists.txt'
+        fixture.write_text(fixture.read_text().replace(
+            'bext_select_build_tool(PYTHON)',
+            f'include("{SOURCE.as_posix()}/CMake/BextDependencyInventory.cmake")\n'
+            'set(USE_BRLCAD ON)\n' + selection + declaration))
+        system = Path(sys.executable)
+        python, _ = self.configure(f'-DPython3_EXECUTABLE={system}',
+                                   f'-DNINJA_EXECUTABLE={system}')
+        self.assertEqual(python, system)
+        self.assertEqual((self.root / 'build/python-added').read_text(), 'OFF')
+        python, _ = self.configure('-DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON')
+        self.assertEqual(python, self.root / 'build/private/python/bin/python3')
+        self.assertEqual((self.root / 'build/python-added').read_text(), 'ON')
+        python, _ = self.configure('-DENABLE_ALL=ON',
+                                   '-DCMAKE_DISABLE_FIND_PACKAGE_Python3=OFF')
+        self.assertEqual(python, self.root / 'build/private/python/bin/python3')
+        python, _ = self.configure('-DENABLE_PYTHON=OFF')
+        self.assertEqual(python, system)
+
 
 @unittest.skipUnless(sys.platform.startswith(('linux', 'darwin')), 'POSIX launcher')
 class LauncherTests(unittest.TestCase):

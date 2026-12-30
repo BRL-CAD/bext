@@ -521,9 +521,8 @@ add_project(plief)
 ###############################################################################
 
 include(CMake/BextBuildTools.cmake)
-set(bext_python_needed OFF)
-if(USE_APPLESEED OR USE_OSPRAY OR (USE_QT AND (QT_ADDITIONAL_MODULES OR ENABLE_PYTHON)))
-  set(bext_python_needed ON)
+# BRL-CAD's Windows runtime packaging also needs a Python interpreter.
+if(USE_BRLCAD OR USE_APPLESEED OR USE_OSPRAY OR USE_QT)
   bext_select_build_tool(PYTHON)
   if(ENABLE_PYTHON)
     if(DISABLE_ZLIB OR (DEFINED ENABLE_ZLIB AND NOT ENABLE_ZLIB))
@@ -536,11 +535,8 @@ endif()
 # zlib-ng compatibility compression/decompression library
 add_project(zlib-ng GROUPS "APPLESEED;BRLCAD;OSPRAY;QT;TCL")
 
-# Private Python interpreter used by dependency build systems
-if(bext_python_needed)
-  add_project(python GROUPS "APPLESEED;OSPRAY;QT")
-endif()
-unset(bext_python_needed)
+# Private Python interpreter used by dependency builds and Windows finalization
+add_project(python GROUPS "APPLESEED;BRLCAD;OSPRAY;QT")
 
 # Ninja build executor used by LLVM and other large dependency builds
 if(USE_APPLESEED OR USE_OSPRAY)
