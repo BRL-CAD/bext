@@ -189,32 +189,6 @@ directory and enable the consumer with `-DBRLCAD_ENABLE_QMC=ON`. Use
 `OPENQMC_PATCH_FILES` in `openqmc/CMakeLists.txt`; they are applied to the
 staged build copy rather than the source snapshot.
 
-## QuadriFlow for experimental quad remeshing
-
-[QuadriFlow](https://github.com/hjwdzh/QuadriFlow) implements the method of
-Jingwei Huang, Yichao Zhou, Matthias Niessner, Jonathan Shewchuk and Leonidas
-Guibas, [QuadriFlow: A Scalable and Robust Method for Quadrangulation](https://doi.org/10.1111/cgf.13498)
-(2018). Its field construction builds on Wenzel Jakob, Marco Tarini,
-Daniele Panozzo and Olga Sorkine-Hornung,
-[Instant Field-Aligned Meshes](https://rgl.epfl.ch/publications/Jakob2015Instant)
-(2015), implemented in [Instant Meshes](https://github.com/wjakob/instant-meshes).
-
-Place the standalone Boost-free library in `quadriflow/QuadriFlow`.
-From the bext source directory, build it and its prerequisites with
-
-```sh
-git clone --branch brlcad https://github.com/BRL-CAD/QuadriFlow.git quadriflow/QuadriFlow
-git -C quadriflow/QuadriFlow checkout --detach 393f8da239659ebc326de1085ead44ca98292a15
-cmake --preset minimal -B build/quadriflow -DCMAKE_BUILD_TYPE=Release
-cmake --build build/quadriflow --target QUADRIFLOW_BLD --config Release
-```
-
-The wrapper uses bext's bundled or system Eigen at build time. Consumers
-can use `find_package(QuadriFlow CONFIG REQUIRED)` and link
-`QuadriFlow::quadriflow`. Set `-DBUILD_STATIC_LIBS=ON` for the additional
-`QuadriFlow::quadriflow_static` target. Use `-DENABLE_QUADRIFLOW=OFF` to
-skip the local build.
-
 ## Metriko for quad layouts and NURBS charts
 
 Saki Komikado's [Metriko](https://github.com/komietty/metriko) implements

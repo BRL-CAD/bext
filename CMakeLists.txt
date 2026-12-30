@@ -672,9 +672,6 @@ add_project(lmdb GROUPS "BRLCAD")
 # https://eigen.tuxfamily.org
 add_project(eigen GROUPS "BRLCAD;APPLESEED")
 
-# QuadriFlow - optional local source for quad remeshing
-add_project(quadriflow GROUPS "BRLCAD")
-
 # Metriko - optional local source for quad layouts and NURBS charts
 add_project(metriko GROUPS "BRLCAD")
 
