@@ -1,0 +1,276 @@
+--- a/example/nurbs/feature_charts.h
++++ b/example/nurbs/feature_charts.h
+@@ -1,12 +1,11 @@
+ // SPDX-License-Identifier: MPL-2.0
+ #pragma once
+-#include "regularity.h"
++#include "matching.h"
+ #include <map>
+ 
+ namespace metriko::nurbs::feature {
+ 
+ using Side = std::pair<int, int>;
+-using Quad = arr<int, 4>;
+ using Grid = vec<vec<int>>;
+ 
+ inline Side key(int a, int b) { return std::minmax(a, b); }
+@@ -71,12 +70,6 @@
+             METRIKO_REQUIRE(count == degree_count[a], "disconnected vertex fan at ", a);
+         }
+     }
+-};
+-
+-struct Pair {
+-    Quad q;
+-    int left, right;
+-    double quality, bound;
+ };
+ 
+ // Project both triangles and the bilinear interpolant onto the same
+@@ -222,7 +215,7 @@
+     double bound = 0;
+ };
+ 
+-inline Pairing match(const Mesh& mesh, double limit) {
++inline Pairing match(const Mesh& mesh, double limit, Exchanges* exchanges = nullptr) {
+     vec<Pair> possible;
+     for (const auto& [edge, h] : mesh.halves) {
+         const auto [a, c] = edge;
+@@ -266,6 +259,8 @@
+                 break;
+         }
+     }
++    if (exchanges)
++        *exchanges = Matching(incident, mate, limit).improve(possible);
+     Pairing result;
+     for (const auto& p : possible) {
+         if (mate[p.left] != &p)
+@@ -281,12 +276,12 @@
+ }
+ 
+ inline Layout build(const MatXd& v, const MatXi& f, double angle, double limit, bool allow_open = false,
+-                    CellPartition* cells = nullptr) {
++                    CellPartition* cells = nullptr, Exchanges* exchanges = nullptr) {
+     METRIKO_REQUIRE(limit >= 0 && std::isfinite(limit), "invalid feature chart tolerance");
+     Mesh mesh(v, f, angle, allow_open);
+     Layout result;
+     result.creases = mesh.sharp.size();
+-    const auto pairs = match(mesh, limit);
++    const auto pairs = match(mesh, limit, exchanges);
+     result.bound = pairs.bound;
+     result.pairs = pairs.quads.size();
+     result.unpaired = pairs.leftover.size();
+--- /dev/null
++++ b/example/nurbs/matching.h
+@@ -0,0 +1,153 @@
++// SPDX-License-Identifier: MPL-2.0
++#pragma once
++#include "regularity.h"
++#include <algorithm>
++#include <limits>
++
++namespace metriko::nurbs::feature {
++
++using Quad = arr<int, 4>;
++
++struct Pair {
++    Quad q;
++    int left, right;
++    double quality, bound;
++};
++
++struct Exchanges {
++    size_t augmentations = 0;
++    size_t improvements = 0;
++    size_t longest = 0;
++};
++
++// Improve the existing pairing on the non-bipartite triangle dual.
++// Each step follows an unused edge, then the unique current mate.
++// Never revisit a vertex, even around an odd cycle. Only admissible
++// diagonals from the original candidate set can enter a matching.
++class Matching {
++    // A triangle has at most two remaining exits after entering it.
++    // Six new pairs bound branching to at most 3 * 2^5 leaves per root.
++    static constexpr size_t max_pairs = 6;
++    using Edge = const Pair*;
++    const vec<vec<Edge>>& incident;
++    vec<Edge>& mate;
++    const double limit;
++    vec<bool> visited;
++    Exchanges stats;
++
++    struct Change {
++        arr<Edge, max_pairs> add{};
++        size_t count = 0;
++        double gain = 0;
++        bool augment = false;
++    };
++
++    Change path, best;
++
++    // Minimum projected corner sine, discounted by the fraction
++    // of the displacement budget already consumed. At zero tolerance
++    // all admissible pairs already have zero displacement.
++    double weight(Edge e) const { return e->quality / (limit > 0 ? 1 + e->bound / limit : 1); }
++
++    void consider(double gain, bool augment) {
++        constexpr double roundoff = max_pairs * std::numeric_limits<double>::epsilon();
++        if (best.augment && !augment)
++            return;
++        if (best.augment == augment && gain <= best.gain + roundoff)
++            return;
++        best = path;
++        best.augment = augment;
++        best.gain = gain;
++    }
++
++    void search(int u, int close, double gain) {
++        visited[u] = true;
++        for (Edge e : incident[u]) {
++            if (e == mate[u])
++                continue;
++            const int v = e->left == u ? e->right : e->left;
++            if (visited[v])
++                continue;
++            path.add[path.count++] = e;
++            const double next = gain + weight(e);
++            if (v == close) {
++                consider(next, false);
++            } else if (!mate[v]) {
++                if (close < 0)
++                    consider(next, true);
++            } else {
++                Edge removed = mate[v];
++                const int w = removed->left == v ? removed->right : removed->left;
++                if (!visited[w] && w != close) {
++                    const double delta = next - weight(removed);
++                    if (close < 0)
++                        consider(delta, false);
++                    if (path.count < max_pairs) {
++                        visited[v] = true;
++                        search(w, close, delta);
++                        visited[v] = false;
++                    }
++                }
++            }
++            --path.count;
++        }
++        visited[u] = false;
++    }
++
++    bool exchange(int start, int close) {
++        best = {};
++        // A cycle starts by releasing the matched edge to 'close'.
++        // An open path starts at a free triangle and may either pair
++        // two free ends or move the unmatched end to a better location.
++        search(start, close, close < 0 ? 0 : -weight(mate[start]));
++        if (!best.count)
++            return false;
++        for (size_t i = 0; i < best.count; ++i) {
++            Edge e = best.add[i];
++            for (int v : {e->left, e->right})
++                if (Edge old = mate[v])
++                    mate[old->left] = mate[old->right] = nullptr;
++        }
++        for (size_t i = 0; i < best.count; ++i) {
++            Edge e = best.add[i];
++            mate[e->left] = mate[e->right] = e;
++        }
++        if (best.augment)
++            ++stats.augmentations;
++        else
++            ++stats.improvements;
++        stats.longest = std::max(stats.longest, best.count);
++        return true;
++    }
++
++  public:
++    Matching(const vec<vec<Edge>>& edges, vec<Edge>& current, double tolerance)
++        : incident(edges), mate(current), limit(tolerance), visited(current.size()) {}
++
++    Exchanges improve(const vec<Pair>& possible) {
++        // Bound propagation along long strips. Each accepted change
++        // strictly increases coverage or, for ties, total weight.
++        constexpr size_t max_passes = max_pairs;
++        vec<bool> tried(mate.size());
++        for (size_t pass = 0; pass < max_passes; ++pass) {
++            bool changed = false;
++            std::fill(tried.begin(), tried.end(), false);
++            // Visit roots in stable candidate order, independent of
++            // the order in which the input faces were supplied.
++            for (const auto& e : possible)
++                for (int v : {e.left, e.right})
++                    if (!mate[v] && !tried[v]) {
++                        tried[v] = true;
++                        changed |= exchange(v, -1);
++                    }
++            for (const auto& e : possible)
++                if (mate[e.left] == &e)
++                    changed |= exchange(e.left, e.right);
++            if (!changed)
++                break;
++        }
++        return stats;
++    }
++};
++
++} // namespace metriko::nurbs::feature
+--- a/example/nurbs/test_regularity.cpp
++++ b/example/nurbs/test_regularity.cpp
+@@ -381,6 +381,45 @@
+ 
+ // A triangular prism has paired side walls and two isolated end
+ // triangles. Each long T-edge must reconcile with two cap edges.
++static int test_matching() {
++    using namespace nurbs::feature;
++    // The first 'count' edges form the initial matching. Check the
++    // resulting mate of every vertex, including any free ends.
++    auto check = [](const vec<Pair>& edges, size_t count, const vec<int>& expected,
++                    double limit, size_t longest, size_t augmentations) -> int {
++        vec<const Pair*> mate(expected.size());
++        vec<vec<const Pair*>> incident(expected.size());
++        for (const auto& e : edges) {
++            incident[e.left].push_back(&e);
++            incident[e.right].push_back(&e);
++            if (&e < edges.data() + count)
++                mate[e.left] = mate[e.right] = &e;
++        }
++        auto stats = Matching(incident, mate, limit).improve(edges);
++        CHECK(stats.longest == longest && stats.augmentations == augmentations);
++        for (size_t i = 0; i < expected.size(); ++i) {
++            CHECK(bool(mate[i]) == (expected[i] >= 0));
++            if (mate[i])
++                CHECK(mate[i] == mate[expected[i]] &&
++                      (mate[i]->left == expected[i] || mate[i]->right == expected[i]));
++        }
++        CHECK(!Matching(incident, mate, limit).improve(edges).longest);
++        return 0;
++    };
++    // Pairing both free ends takes precedence over total weight.
++    CHECK(!check({{{}, 1, 2, 1, 0}, {{}, 3, 4, 1, 0}, {{}, 0, 1, .5, 0},
++                  {{}, 2, 3, .5, 0}, {{}, 4, 5, .5, 0}},
++                 2, {1, 0, 3, 2, 5, 4}, 0, 3, 1));
++    // A closed alternating cycle can reduce displacement at equal coverage.
++    CHECK(!check({{{}, 0, 1, 1, 1}, {{}, 2, 3, 1, 1}, {{}, 4, 5, 1, 1},
++                  {{}, 1, 2, .8, 0}, {{}, 3, 4, .8, 0}, {{}, 5, 0, .8, 0}},
++                 3, {5, 2, 1, 4, 3, 0}, 1, 3, 0));
++    // On an odd cycle one end must stay free.
++    CHECK(!check({{{}, 0, 1, .5, 0}, {{}, 1, 2, 1, 0}, {{}, 2, 0, .5, 0}},
++                 1, {-1, 2, 1}, 0, 1, 0));
++    return 0;
++}
++
+ static int test_feature_charts() {
+     namespace feature = nurbs::feature;
+     MatXd v(6, 3);
+@@ -609,7 +648,8 @@
+ int main() {
+     ON::Begin();
+     const int result = test_partition() || test_shared_map() || test_repartition() || test_strip() ||
+-                       test_interior_path() || test_reparameterization() || test_feature_charts() || test_regions() ||
++                       test_interior_path() || test_reparameterization() || test_matching() ||
++                       test_feature_charts() || test_regions() ||
+                        test_reassignment() || test_fold();
+     ON::End();
+     return result;

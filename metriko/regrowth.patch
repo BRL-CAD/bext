@@ -1,0 +1,311 @@
+--- a/example/nurbs/feature_charts.h
++++ b/example/nurbs/feature_charts.h
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: MPL-2.0
+ #pragma once
+-#include "matching.h"
++#include "regrowth.h"
+ #include <map>
+ 
+ namespace metriko::nurbs::feature {
+@@ -215,7 +215,7 @@
+     double bound = 0;
+ };
+ 
+-inline Pairing match(const Mesh& mesh, double limit, Exchanges* exchanges = nullptr) {
++inline Pairing match(const Mesh& mesh, double limit, Exchanges* exchanges = nullptr, Regrowth* guidance = nullptr) {
+     vec<Pair> possible;
+     for (const auto& [edge, h] : mesh.halves) {
+         const auto [a, c] = edge;
+@@ -223,6 +223,19 @@
+             continue;
+         if (auto p = candidate(mesh, a, c, limit))
+             possible.push_back(*p);
++    }
++    if (guidance) {
++        // With a unique admissible mate for every pairable triangle
++        // there is no pairing decision for the proxies to influence.
++        *guidance = {};
++        vec<bool> seen(mesh.normals.size());
++        for (const auto& p : possible) {
++            if (seen[p.left] || seen[p.right]) {
++                Partition(mesh, *guidance).guide(mesh.points, possible);
++                break;
++            }
++            seen[p.left] = seen[p.right] = true;
++        }
+     }
+     // Favor rectangular pairs over skinny ones. Stable ordering by
+     // source edge breaks ties independently of the input face order.
+@@ -276,12 +289,12 @@
+ }
+ 
+ inline Layout build(const MatXd& v, const MatXi& f, double angle, double limit, bool allow_open = false,
+-                    CellPartition* cells = nullptr, Exchanges* exchanges = nullptr) {
++                    CellPartition* cells = nullptr, Exchanges* exchanges = nullptr, Regrowth* guidance = nullptr) {
+     METRIKO_REQUIRE(limit >= 0 && std::isfinite(limit), "invalid feature chart tolerance");
+     Mesh mesh(v, f, angle, allow_open);
+     Layout result;
+     result.creases = mesh.sharp.size();
+-    const auto pairs = match(mesh, limit, exchanges);
++    const auto pairs = match(mesh, limit, exchanges, guidance);
+     result.bound = pairs.bound;
+     result.pairs = pairs.quads.size();
+     result.unpaired = pairs.leftover.size();
+--- /dev/null
++++ b/example/nurbs/regrowth.h
+@@ -0,0 +1,194 @@
++// SPDX-License-Identifier: MPL-2.0
++#pragma once
++#include "matching.h"
++#include <complex>
++#include <functional>
++#include <queue>
++#include <tuple>
++
++namespace metriko::nurbs::feature {
++
++struct Regrowth {
++    size_t regions = 0, rounds = 0, moved = 0;
++};
++
++// Normal proxies after Cohen-Steiner, Alliez and Desbrun,
++// Variational Shape Approximation (2004), sections 3.3-3.4.
++// Grow on the *triangle* dual before choosing any diagonals.
++// The partition only supplies preferences, never new hard edges.
++class Partition {
++    struct Triangle {
++        double area = 0;
++        int rank = -1;
++        vec<int> neighbors;
++    };
++    const vec<Row3d>& normals;
++    vec<Triangle> triangles;
++    vec<int> order;
++
++    void initialize() {
++        // On each smooth component cover the surface with normal
++        // cones. A half width of pi/8 keeps the initial spread within
++        // half a right angle, independent of units or mesh density.
++        const double threshold = std::cos(PI / 8);
++        vec<int> queue;
++        for (int seed : order) {
++            if (owner[seed] >= 0)
++                continue;
++            const int id = int(proxy.size());
++            proxy.push_back(normals[seed]);
++            owner[seed] = id;
++            queue.assign(1, seed);
++            for (size_t i = 0; i < queue.size(); ++i)
++                for (int f : triangles[queue[i]].neighbors)
++                    if (owner[f] < 0 && normals[f].dot(normals[seed]) >= threshold) {
++                        owner[f] = id;
++                        queue.push_back(f);
++                    }
++        }
++    }
++
++    double fit() {
++        vec<Row3d> sum(proxy.size(), Row3d::Zero());
++        for (int f : order)
++            sum[owner[f]] += triangles[f].area * normals[f];
++        // A vanishing area vector has no preferred direction.
++        for (size_t i = 0; i < proxy.size(); ++i)
++            if (sum[i].squaredNorm() > 0)
++                proxy[i] = sum[i].normalized();
++        double energy = 0;
++        for (int f : order)
++            energy += triangles[f].area * (normals[f] - proxy[owner[f]]).squaredNorm();
++        return energy;
++    }
++
++    void flood() {
++        vec<int> seed(proxy.size(), -1);
++        for (int f : order) {
++            int& s = seed[owner[f]];
++            const auto& n = proxy[owner[f]];
++            if (s < 0 || (normals[f] - n).squaredNorm() < (normals[s] - n).squaredNorm())
++                s = f;
++        }
++        // Clear all non-seeds simultaneously. Every assignment grows
++        // from a connected frontier. Rank resolves ties by source edge.
++        std::fill(owner.begin(), owner.end(), -1);
++        using Entry = std::tuple<double, int, int, int>;
++        std::priority_queue<Entry, vec<Entry>, std::greater<Entry>> pending;
++        auto expand = [&](int f, int id) {
++            for (int g : triangles[f].neighbors)
++                if (owner[g] < 0) {
++                    const double cost = triangles[g].area * (normals[g] - proxy[id]).squaredNorm();
++                    pending.emplace(cost, triangles[g].rank, id, g);
++                }
++        };
++        for (size_t i = 0; i < seed.size(); ++i)
++            owner[seed[i]] = int(i);
++        for (int s : seed)
++            expand(s, owner[s]);
++        while (!pending.empty()) {
++            const auto [cost, rank, id, f] = pending.top();
++            pending.pop();
++            if (owner[f] < 0) {
++                owner[f] = id;
++                expand(f, id);
++            }
++        }
++    }
++
++  public:
++    vec<int> owner;
++    vec<Row3d> proxy;
++
++    template <class Mesh>
++    Partition(const Mesh& mesh, Regrowth& stats)
++        : normals(mesh.normals), triangles(normals.size()), owner(normals.size(), -1) {
++        for (const auto& [side, h] : mesh.halves) {
++            auto& t = triangles[h.face];
++            const auto [a, b] = side;
++            if (t.rank < 0) {
++                t.rank = int(order.size());
++                order.push_back(h.face);
++                t.area =
++                    (mesh.points[b] - mesh.points[a]).cross(mesh.points[h.opposite] - mesh.points[a]).norm();
++            }
++            if (!mesh.sharp.count(std::minmax(a, b)))
++                t.neighbors.push_back(mesh.halves.at({b, a}).face);
++        }
++        std::stable_sort(order.begin(), order.end(),
++                         [&](int a, int b) { return triangles[a].area > triangles[b].area; });
++        initialize();
++        stats = {};
++        stats.regions = proxy.size();
++        const auto initial = owner;
++        double energy = fit();
++        // Greedy connected growth can increase distortion. Back out
++        // a non-improving pass and bound work on slowly moving fronts.
++        constexpr int max_rounds = 8;
++        for (int round = 0; round < max_rounds && energy > 0; ++round) {
++            auto previous = owner;
++            flood();
++            if (owner == previous)
++                break;
++            const double next = fit();
++            if (!(next < energy)) {
++                owner.swap(previous);
++                fit();
++                break;
++            }
++            energy = next;
++            ++stats.rounds;
++        }
++        for (int f : order)
++            stats.moved += initial[f] != owner[f];
++    }
++
++    // Opposite and perpendicular edges agree in a fourfold field.
++    // Average the votes, preserving their magnitude so regions with
++    // no dominant axes exert little directional preference.
++    void guide(const vec<Row3d>& points, vec<Pair>& pairs) const {
++        using Vote = std::complex<double>;
++        struct Frame {
++            Row3d u, v;
++            Vote sum{};
++            double weight = 0;
++        };
++        vec<Frame> frames;
++        for (const auto& n : proxy) {
++            const Row3d u = n.unitOrthogonal();
++            frames.push_back({u, n.cross(u)});
++        }
++        vec<Vote> votes(pairs.size());
++        for (size_t i = 0; i < pairs.size(); ++i) {
++            const auto& p = pairs[i];
++            if (owner[p.left] != owner[p.right])
++                continue;
++            auto& frame = frames[owner[p.left]];
++            for (size_t j = 0; j < p.q.size(); ++j) {
++                const Row3d d = points[p.q[(j + 1) % p.q.size()]] - points[p.q[j]];
++                const Vote z(d.dot(frame.u), d.dot(frame.v));
++                if (std::norm(z) > 0) {
++                    const Vote twice = z * z / std::norm(z);
++                    votes[i] += twice * twice;
++                }
++            }
++            votes[i] /= double(p.q.size());
++            const double w = p.quality * (triangles[p.left].area + triangles[p.right].area);
++            frame.sum += w * votes[i];
++            frame.weight += w;
++        }
++        for (size_t i = 0; i < pairs.size(); ++i) {
++            auto& p = pairs[i];
++            if (owner[p.left] != owner[p.right])
++                continue;
++            const auto& frame = frames[owner[p.left]];
++            const double agreement =
++                frame.weight > 0 ? std::real(votes[i] * std::conj(frame.sum)) / frame.weight : 0;
++            // A coherent in-region cell can receive at most one
++            // extra vote. Cross-region pairs remain available.
++            p.quality *= 1 + (1 + agreement) / 2;
++        }
++    }
++};
++
++} // namespace metriko::nurbs::feature
+--- a/example/nurbs/test_regularity.cpp
++++ b/example/nurbs/test_regularity.cpp
+@@ -381,6 +381,47 @@
+ 
+ // A triangular prism has paired side walls and two isolated end
+ // triangles. Each long T-edge must reconcile with two cap edges.
++static int test_regrowth() {
++    using namespace nurbs::feature;
++    // A shallow bend initially shares the widest panel's proxy.
++    // Refitting the neighboring run attracts both of its triangles.
++    // The final bend is a crease and must remain isolated.
++    const vec<double> degrees{0, 20, 24, 25, 25, 100};
++    const int count = int(degrees.size());
++    MatXd v(2 * (count + 1), 3);
++    MatXi f(2 * count, 3);
++    Row3d p = Row3d::Zero();
++    for (int i = 0; i <= count; ++i) {
++        const int j = 2 * i;
++        v.row(j) = p;
++        v.row(j + 1) = p + Row3d::UnitY();
++        if (i == count)
++            break;
++        const double angle = degrees[i] * PI / 180;
++        p += (i ? 1. : 1.5) * Row3d(std::cos(angle), 0, std::sin(angle));
++        f.row(j) << j, j + 2, j + 3;
++        f.row(j + 1) << j, j + 3, j + 1;
++    }
++    constexpr double crease = 45;
++    Regrowth stats;
++    const Mesh mesh(v, f, crease, true);
++    const Partition partition(mesh, stats);
++    CHECK(stats.regions == 3 && stats.moved == 2 && stats.rounds == 1);
++    CHECK(partition.owner[0] != partition.owner[2]);
++    for (int i = 2; i < 2 * count - 2; ++i)
++        CHECK(partition.owner[i] == partition.owner[2]);
++    CHECK(partition.owner.back() != partition.owner[2]);
++    // Rescaling and permuting the faces must preserve the partition.
++    const Mesh reversed(2 * v, f.colwise().reverse(), crease, true);
++    const Partition other(reversed, stats);
++    CHECK(std::equal(partition.owner.begin(), partition.owner.end(), other.owner.rbegin()));
++    Exchanges swaps;
++    auto layout = build(v, f, crease, ON_ZERO_TOLERANCE, true, nullptr, &swaps, &stats);
++    CHECK(layout.pairs == degrees.size() && !layout.unpaired && layout.bound <= ON_ZERO_TOLERANCE);
++    CHECK(layout.creases == mesh.sharp.size());
++    return 0;
++}
++
+ static int test_matching() {
+     using namespace nurbs::feature;
+     // The first 'count' edges form the initial matching. Check the
+@@ -648,7 +689,8 @@
+ int main() {
+     ON::Begin();
+     const int result = test_partition() || test_shared_map() || test_repartition() || test_strip() ||
+-                       test_interior_path() || test_reparameterization() || test_matching() ||
++                       test_interior_path() || test_reparameterization() || test_regrowth() ||
++                       test_matching() ||
+                        test_feature_charts() || test_regions() ||
+                        test_reassignment() || test_fold();
+     ON::End();
