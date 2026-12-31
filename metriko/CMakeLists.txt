@@ -9,12 +9,11 @@ if (ENABLE_METRIKO)
   set(METRIKO_PATCH_FILES
     eigen-only.patch layout.patch nurbs.patch install.patch cxx17.patch
     reassign.patch matching.patch regrowth.patch coherence.patch
-    branches.patch balance.patch
+    branches.patch balance.patch region-performance.patch
   )
+  list(TRANSFORM METRIKO_PATCH_FILES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/")
   bext_patch_command(METRIKO_PATCH_COMMAND ${METRIKO_PATCH_FILES})
-  foreach(patch IN LISTS METRIKO_PATCH_FILES)
-    set_property(DIRECTORY APPEND PROPERTY BEXT_REGISTERED_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/${patch}")
-  endforeach()
+  set_property(DIRECTORY APPEND PROPERTY BEXT_REGISTERED_PATCH_FILES ${METRIKO_PATCH_FILES})
   bext_eigen_config_dir(Eigen3_DIR)
 
   ExternalProject_Add(METRIKO_BLD
@@ -37,6 +36,10 @@ if (ENABLE_METRIKO)
     LOG_OUTPUT_ON_FAILURE ${EXT_BUILD_QUIET}
     STEP_TARGETS install
   )
+  # Refresh the local source copy before replaying a changed patch series.
+  # Later patches may have changed the context of earlier ones.
+  ExternalProject_Add_StepDependencies(METRIKO_BLD download
+    "${CMAKE_CURRENT_LIST_FILE}" ${METRIKO_PATCH_FILES})
   if (TARGET PATCH_BLD-install)
     ExternalProject_Add_StepDependencies(METRIKO_BLD patch PATCH_BLD-install)
   endif ()

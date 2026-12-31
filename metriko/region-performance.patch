@@ -1,0 +1,116 @@
+--- a/example/nurbs/regions.h
++++ b/example/nurbs/regions.h
+@@ -143,8 +143,8 @@
+ struct Chain {
+     Loop& side;
+     bool reverse;
+-    vec<int> stops{0};
+-    vec<double> lengths{0};
++    vec<int> stops;
++    vec<double> lengths;
+     vec<Row3d> points;
+     vec<double> fractions;
+ 
+@@ -180,6 +180,14 @@
+             }
+             return true;
+         };
++        // Each input arc contributes at most one interval.
++        stops.reserve(side.size() + 1);
++        lengths.reserve(side.size() + 1);
++        points.reserve(side.size() + 1);
++        if (independent)
++            fractions.reserve(side.size());
++        stops.push_back(0);
++        lengths.push_back(0);
+         points.push_back(vertex(0));
+         double length = 0;
+         for (int i = 0; i < int(side.size());) {
+@@ -203,6 +211,7 @@
+ 
+     bool assign(vec<double>& ends) {
+         if (!fractions.empty()) {
++            ends.reserve(side.size());
+             // Compute trim endpoints after opposite-side knot matching.
+             // Restore traversal order on the opposing chain.
+             for (size_t i = 1; i < stops.size(); ++i)
+@@ -242,6 +251,7 @@
+ 
+     vec<Row3d> sample(const vec<double>& knots) const {
+         vec<Row3d> result;
++        result.reserve(knots.size());
+         size_t i = 0;
+         for (double x : knots) {
+             while (lengths[i + 1] < x)
+@@ -285,7 +295,9 @@
+     longer.swap(adjusted);
+     if (!a.assign(ends[lo]) || !b.assign(ends[hi]))
+         return {};
+-    return Rails{longer, a.sample(longer), b.sample(longer)};
++    auto low = a.sample(longer);
++    auto high = b.sample(longer);
++    return Rails{std::move(longer), std::move(low), std::move(high)};
+ }
+ 
+ // Both surfaces project bijectively onto the same simple polygon.
+@@ -367,19 +379,26 @@
+         }
+     }
+     vec<Row2d> polygon;
++    polygon.reserve(n);
+     for (int i = 0; i < n; ++i)
+         polygon.push_back(plane.project(vertex(i)));
+     if (!simple(polygon))
+         return {};
+     for (auto c : choices(polygon)) {
+         Sides sides;
+-        for (int k = 0; k < 4; ++k)
+-            for (int i = c[k]; i < (k == 3 ? c[0] + n : c[k + 1]); ++i)
++        for (int k = 0; k < 4; ++k) {
++            const int end = k == 3 ? c[0] + n : c[k + 1];
++            sides[k].reserve(end - c[k]);
++            for (int i = c[k]; i < end; ++i)
+                 sides[k].push_back(out.loop[i % n]);
++        }
+         Ends ends;
+         auto u = parameterize(mesh, sides, ends, 0, 2, independent);
++        // The opposite axis needs at least one polynomial interval.
++        if (!u || (int(u->knots.size() - 1) * degree + 1) * order > budget)
++            continue;
+         auto v = parameterize(mesh, sides, ends, 3, 1, independent);
+-        if (!u || !v)
++        if (!v)
+             continue;
+         const int nx = int(u->knots.size()) - 1, ny = int(v->knots.size()) - 1;
+         if ((nx * degree + 1) * (ny * degree + 1) > budget)
+@@ -474,6 +493,10 @@
+ template<class AcceptT>
+ inline void merge_neighbors(const Layout& mesh, vec<Face>& faces, double limit, bool independent,
+                             AcceptT accept) {
++    // A rejected join depends only on its two faces and fixed fit
++    // criteria. A skipped pair always touches a changed face. Keep
++    // the flags in survivor order as face indices are compacted.
++    vec<bool> dirty(faces.size(), true);
+     for (;;) {
+         vec<int> owner(mesh.segments.size(), -1);
+         std::map<feature::Side, double> shared;
+@@ -485,7 +508,7 @@
+                 int& other = owner[arc.edge];
+                 if (other < 0)
+                     other = i;
+-                else
++                else if (dirty[other] || dirty[i])
+                     shared[{other, i}] += edge.length;
+             }
+         }
+@@ -509,6 +532,10 @@
+         }
+         if (!changed)
+             break;
++        dirty.clear();
++        for (size_t i = 0; i < faces.size(); ++i)
++            if (!faces[i].sources.empty())
++                dirty.push_back(touched[i]);
+         faces.erase(std::remove_if(faces.begin(), faces.end(), [](const Face& f) { return f.sources.empty(); }), faces.end());
+     }
+ }
