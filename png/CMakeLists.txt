@@ -38,6 +38,7 @@ if (ENABLE_PNG)
   if (TARGET ZLIB_BLD)
     set(Z_PREFIX_STR "brl_")
   endif (TARGET ZLIB_BLD)
+
   ExternalProject_Add(PNG_BLD
     URL "${CMAKE_CURRENT_SOURCE_DIR}/libpng"
     BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
