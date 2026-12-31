@@ -1,0 +1,165 @@
+--- opennurbs/opennurbs_brep.cpp
++++ OPENNURBS_BLD/opennurbs_brep.cpp
+@@ -1888,7 +1888,5 @@
+ {
+   int vi = m_V.Count();
+-  m_V.Reserve(vi+1);
+-  m_V.SetCount(vi+1);
+-  ON_BrepVertex& vertex = m_V.Array()[vi];
++  ON_BrepVertex& vertex = m_V.AppendNew();
+   vertex.m_vertex_index = vi;
+   vertex.point = ON_3dPoint::UnsetPoint;
+@@ -9700,4 +9698,43 @@
+ 
+ 
++// The cull functions have already assigned the surviving indices.
++// Pack in that same order, moving each survivor at most once. Removing
++// holes one at a time repeatedly shifts all later entries.
++template<class T>
++static void PackBrepTopology(ON_ObjectArray<T>& objects, const int* remap)
++{
++  const int count = objects.Count();
++  int dst = 0;
++  for (int src = 0; src < count; ++src)
++  {
++    if (-1 == remap[src])
++      continue;
++    if (dst != src)
++    {
++      objects.Swap(dst, src);
++      // Swap moves raw storage. Repair user data owners on both objects.
++      objects[dst].MemoryRelocate();
++      objects[src].MemoryRelocate();
++    }
++    ++dst;
++  }
++  while (objects.Count() > dst)
++    objects.Remove();
++}
++
++// Unused geometry has already been deleted and its slot cleared.
++template<class T>
++static void PackBrepGeometry(ON_SimpleArray<T*>& geometry, const int* remap)
++{
++  const int count = geometry.Count();
++  int dst = 0;
++  for (int src = 0; src < count; ++src)
++  {
++    if (remap[src] >= 0)
++      geometry.Swap(dst++, src);
++  }
++  geometry.SetCount(dst);
++}
++
+ bool ON_Brep::CullUnusedFaces()
+ {
+@@ -9730,12 +9767,5 @@
+     }
+     else if ( mi < fcount ) {
+-      // set new face indices
+-      mi = 0;
+-      for ( fi = fcount-1; fi >= 0; fi-- ) {
+-        if ( m_F[fi].m_face_index  == -1 )
+-          m_F.Remove(fi);
+-        else
+-          m_F[fi].m_face_index = fmap[fi];
+-      }
++      PackBrepTopology(m_F, fmap);
+ 
+       // remap loop.m_fi indices
+@@ -9815,10 +9845,5 @@
+       }
+ 
+-      for ( si = scount-1; si >= 0; si-- ) {
+-        if ( smap[si] < 0 ) {
+-          m_S.Remove(si);
+-          scount--;
+-        }
+-      }
++      PackBrepGeometry(m_S, smap);
+     }
+   }
+@@ -9883,10 +9908,5 @@
+       }
+ 
+-      for ( c3i = c3count-1; c3i >= 0; c3i-- ) {
+-        if ( c3map[c3i] < 0 ) {
+-          m_C3.Remove(c3i);
+-          c3count--;
+-        }
+-      }
++      PackBrepGeometry(m_C3, c3map);
+     }
+   }
+@@ -9953,10 +9973,5 @@
+       }
+ 
+-      for ( c2i = c2count-1; c2i >= 0; c2i-- ) {
+-        if ( c2map[c2i] < 0 ) {
+-          m_C2.Remove(c2i);
+-          c2count--;
+-        }
+-      }
++      PackBrepGeometry(m_C2, c2map);
+     }
+   }
+@@ -9998,11 +10013,5 @@
+     else if ( mi < lcount ) {
+ 
+-      // remap loops
+-      for ( li = lcount-1; li >= 0; li-- ) {
+-        if ( m_L[li].m_loop_index == -1 )
+-          m_L.Remove(li);
+-        else
+-          m_L[li].m_loop_index = lmap[li];
+-      }
++      PackBrepTopology(m_L, lmap);
+ 
+       // remap ON_BrepFace.m_li[] indices
+@@ -10077,13 +10086,5 @@
+     }
+     else if ( mi < tcount ) {
+-      // remap trim indices
+-      for ( ti = tcount-1; ti >= 0; ti-- ) {
+-        if ( m_T[ti].m_trim_index == -1 ) {
+-          m_T.Remove(ti);
+-        }
+-        else {
+-          m_T[ti].m_trim_index = tmap[ti];
+-        }
+-      }
++      PackBrepTopology(m_T, tmap);
+ 
+       // remap loop.m_ti[] indicies
+@@ -10168,13 +10169,5 @@
+     else if ( mi < ecount ) 
+     {
+-      // remap edge indices
+-      for ( ei = ecount-1; ei >= 0; ei-- ) {
+-        if ( m_E[ei].m_edge_index == -1 ) {
+-          m_E.Remove(ei);
+-        }
+-        else {
+-          m_E[ei].m_edge_index = emap[ei];
+-        }
+-      }
++      PackBrepTopology(m_E, emap);
+ 
+       // remap trim.m_ei
+@@ -10285,15 +10278,5 @@
+     else if ( mi < vcount ) 
+     {
+-      // remap vertex indices
+-      for ( vi = vcount-1; vi >= 0; vi-- ) 
+-      {
+-        if ( m_V[vi].m_vertex_index == -1 )
+-        {
+-          m_V.Remove(vi);
+-        }
+-        else {
+-          m_V[vi].m_vertex_index = vmap[vi];
+-        }
+-      }
++      PackBrepTopology(m_V, vmap);
+ 
+       // remap edge indices

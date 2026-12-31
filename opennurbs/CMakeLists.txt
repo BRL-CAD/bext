@@ -10,6 +10,7 @@ if (ENABLE_OPENNURBS)
   set(OPENNURBS_PATCH_FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_android_uuid.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_brep_cpp.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_brep_compact.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_brep_h.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_cmake.patch"
     "${CMAKE_CURRENT_SOURCE_DIR}/opennurbs_compress.patch"
