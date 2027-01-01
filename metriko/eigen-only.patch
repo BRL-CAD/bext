@@ -3,7 +3,8 @@ index 24935de..5e2c4de 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1,86 +1,35 @@
- cmake_minimum_required(VERSION 3.28)
+-cmake_minimum_required(VERSION 3.28)
++cmake_minimum_required(VERSION 3.26)
 -project(metriko)
 -set(CMAKE_CXX_STANDARD 23)
 -set(CMAKE_CXX_STANDARD_REQUIRED True)

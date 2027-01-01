@@ -364,3 +364,8 @@
 [submodule "ninja/ninja"]
 	path = ninja/ninja
 	url = https://github.com/BRL-CAD/ninja.git
+[submodule "metriko/metriko"]
+	path = metriko/metriko
+	url = https://github.com/BRL-CAD/metriko.git
+	ignore = dirty
+	shallow = true

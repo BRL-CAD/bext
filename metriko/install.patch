@@ -30,7 +30,7 @@
 +install(FILES "${CMAKE_CURRENT_BINARY_DIR}/MetrikoConfig.cmake" DESTINATION "${metriko_config_dir}")
 --- /dev/null
 +++ b/cmake/MetrikoConfig.cmake.in
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +@PACKAGE_INIT@
 +include(CMakeFindDependencyMacro)
 +if(NOT TARGET Eigen3::Eigen)
@@ -43,4 +43,5 @@
 +    find_dependency(OpenMP COMPONENTS CXX)
 +endif()
 +include("${CMAKE_CURRENT_LIST_DIR}/MetrikoTargets.cmake")
++set(Metriko_NURBS_FOUND TRUE)
 +check_required_components(Metriko)

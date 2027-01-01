@@ -672,7 +672,7 @@ add_project(lmdb GROUPS "BRLCAD")
 # https://eigen.tuxfamily.org
 add_project(eigen GROUPS "BRLCAD;APPLESEED")
 
-# Metriko - optional local source for quad layouts and NURBS charts
+# Metriko - quad layouts and NURBS charts for bot brep
 add_project(metriko GROUPS "BRLCAD")
 
 # rkcommon -  C++ infrastructure and CMake utilities

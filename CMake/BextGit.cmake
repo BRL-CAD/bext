@@ -500,7 +500,10 @@ function(bext_git_submodule_update working_directory)
   file(CHMOD "${trace}" PERMISSIONS OWNER_READ OWNER_WRITE)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "GIT_TRACE2_EVENT=${trace}" --
-      ${git_command} submodule update --init --recursive ${shallow_args} ${ARGN}
+      # Metriko's example viewer brings in its own dependency tree.
+      # Neither the remesher nor the NURBS headers need it.
+      ${git_command} -c submodule.example/polyscope.update=none
+      submodule update --init --recursive ${shallow_args} ${ARGN}
     WORKING_DIRECTORY "${working_directory}"
     RESULT_VARIABLE git_result
   )

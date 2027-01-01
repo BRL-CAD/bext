@@ -85,6 +85,35 @@ platforms to precompile those templates in OpenVDB and reduce downstream
 compile times (at the expense of a much longer OpenVDB build.) Rebuild
 consumers when changing the template setting.
 
+## Metriko for quad layouts and NURBS charts
+
+Saki Komikado's [Metriko](https://github.com/komietty/metriko) implements
+[Quantized Global Parametrization](https://www.graphics.rwth-aachen.de/media/papers/campen_sa2015_qgp_medium.pdf)
+by Marcel Campen, David Bommes and Leif Kobbelt (2015). The BRL-CAD
+patches add feature-constrained NURBS charts that can also be built
+directly from triangle connectivity.
+
+The BRLCAD group fetches the pinned BRL-CAD fork during bootstrap or
+configuration. The wrapper applies its patches to the build copy.
+The `cxx17.patch` adapts both the remesher and the NURBS headers.
+The chart extensions support compact grid growth and optional branch
+guidance. Callers can supply an indexed skeleton with node positions,
+neighbors and vertex assignments. Metriko has no dependency on GEL.
+Bext skips the example viewer's Polyscope submodule.
+
+```sh
+cmake --preset minimal -B build/metriko -DCMAKE_BUILD_TYPE=Release
+cmake --build build/metriko --target METRIKO_BLD --config Release
+```
+
+Metriko is a header-only build dependency. Add the build's `noinstall`
+prefix to `CMAKE_PREFIX_PATH`, use `find_package(Metriko CONFIG REQUIRED COMPONENTS NURBS)`
+and link `Metriko::metriko`. This target requires Eigen and C++17.
+The remesher returns `metriko::QuadrangulationResult`. Use `auto` for the
+result, check it before dereferencing and read `error()` on failure.
+Consumers of the optional `metriko/nurbs` headers also supply openNURBS.
+Use `-DENABLE_METRIKO=OFF` only for consumers that can omit `bot brep`.
+
 # Experimental dependencies
 
 Experimental integrations may use local source snapshots before a submodule
@@ -188,37 +217,6 @@ directory and enable the consumer with `-DBRLCAD_ENABLE_QMC=ON`. Use
 `-DENABLE_OPENQMC=OFF` to skip the local build. Add any integration patches to
 `OPENQMC_PATCH_FILES` in `openqmc/CMakeLists.txt`; they are applied to the
 staged build copy rather than the source snapshot.
-
-## Metriko for quad layouts and NURBS charts
-
-Saki Komikado's [Metriko](https://github.com/komietty/metriko) implements
-[Quantized Global Parametrization](https://www.graphics.rwth-aachen.de/media/papers/campen_sa2015_qgp_medium.pdf)
-by Marcel Campen, David Bommes and Leif Kobbelt (2015). The BRL-CAD
-patches add feature-constrained NURBS charts that can also be built
-directly from triangle connectivity.
-
-Use a clean local snapshot of the BRL-CAD fork. The wrapper applies the
-Eigen-only build, layout, NURBS and packaging patches to its build copy.
-The `cxx17.patch` adapts both the remesher and the NURBS headers.
-The chart extensions support compact grid growth and optional branch
-guidance. Callers can supply an indexed skeleton with node positions,
-neighbors and vertex assignments. Metriko has no dependency on GEL.
-The Polyscope submodule is unnecessary.
-
-```sh
-git clone https://github.com/BRL-CAD/metriko.git metriko/metriko
-git -C metriko/metriko checkout --detach 7932da98f2850924540bbac6fbb6bce736ebb23a
-cmake --preset minimal -B build/metriko -DCMAKE_BUILD_TYPE=Release
-cmake --build build/metriko --target METRIKO_BLD --config Release
-```
-
-Metriko is a header-only build dependency. Add the build's `noinstall`
-prefix to `CMAKE_PREFIX_PATH`, use `find_package(Metriko CONFIG REQUIRED)`
-and link `Metriko::metriko`. This target requires Eigen and C++17.
-The remesher returns `metriko::QuadrangulationResult`. Use `auto` for the
-result, check it before dereferencing and read `error()` on failure.
-Consumers of the optional `metriko/nurbs` headers also supply openNURBS.
-Use `-DENABLE_METRIKO=OFF` to skip this snapshot.
 
 ## Additional Qt modules
 
