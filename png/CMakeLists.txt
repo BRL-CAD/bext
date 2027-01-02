@@ -27,7 +27,9 @@ if (ENABLE_PNG)
     CATEGORY AUXILIARY_TOOL
     PATTERNS "(^|/)(bin|libexec)/(pngfix|png-fix-itxt)([.]exe)?$")
 
-  set(PNG_PATCH_FILES "${CMAKE_CURRENT_SOURCE_DIR}/png.patch")
+  set(PNG_PATCH_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/png.patch"
+    "${CMAKE_CURRENT_SOURCE_DIR}/checksym-awk.patch")
   git_submodule_init(libpng CMakeLists.txt
     PATCH_FILES ${PNG_PATCH_FILES}
     PATCH_COMMAND_VAR PNG_PATCH_COMMAND)

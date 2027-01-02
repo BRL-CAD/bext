@@ -1,0 +1,10 @@
+--- a/scripts/checksym.awk
++++ b/scripts/checksym.awk
+@@ -129,2 +129,7 @@
+    for (o=1; o<=lasto; ++o) {
++      # Initialize absent entries explicitly. Some gawk 5.4.1 builds
++      # can read an uninitialized entry as zero during validation.
++      if (!(o in symbol)) symbol[o] = ""
++      if (!(o in removed)) removed[o] = ""
++      if (!(o in official)) official[o] = ""
+       if (symbol[o] == "" && removed[o] == "") {
