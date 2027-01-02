@@ -264,11 +264,6 @@
 	url = https://github.com/BRL-CAD/ospray
 	ignore = dirty
         shallow = true
-[submodule "ncurses/ncurses"]
-	path = ncurses/ncurses
-	url = https://github.com/BRL-CAD/ncurses
-	ignore = dirty
-        shallow = true
 [submodule "tcl/tcl"]
 	path = tcl/tcl
 	url = https://github.com/BRL-CAD/tcl.git

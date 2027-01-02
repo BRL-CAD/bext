@@ -660,10 +660,6 @@ add_project(pugixml GROUPS "BRLCAD;APPLESEED")
 # https://github.com/OpenImageIO/oiio
 add_project(openimageio GROUPS "APPLESEED")
 
-# ncurses - text-based user interfaces library
-# https://invisible-island.net/ncurses/
-add_project(ncurses GROUPS "OSPRAY")
-
 # Lightning Memory-Mapped Database
 # https://github.com/LMDB/lmdb
 add_project(lmdb GROUPS "BRLCAD")
