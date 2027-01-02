@@ -121,7 +121,13 @@ if (NOT WIN32)
       ${BISON_SRC_DIR}/src/scan-gram.c
       ${BISON_SRC_DIR}/src/scan-gram.h
       ${BISON_SRC_DIR}/src/scan-skel.c
-      ${BISON_SRC_DIR}/src/scan-skel.h)
+      ${BISON_SRC_DIR}/src/scan-skel.h
+      ${BISON_SRC_DIR}/lib/iconv_open-aix.h
+      ${BISON_SRC_DIR}/lib/iconv_open-hpux.h
+      ${BISON_SRC_DIR}/lib/iconv_open-irix.h
+      ${BISON_SRC_DIR}/lib/iconv_open-osf.h
+      ${BISON_SRC_DIR}/lib/iconv_open-solaris.h
+      ${BISON_SRC_DIR}/lib/iconv_open-zos.h)
     set(BISON_CONFIGURE_ENV MAKEINFO=true)
     if (APPLE)
       # macOS 26 declares posix_spawn_file_actions_addchdir, but the symbol is
@@ -139,16 +145,23 @@ if (NOT WIN32)
       BUILD_ALWAYS ${EXT_BUILD_ALWAYS} ${LOG_OPTS}
       # Preserve the shipped Autotools outputs when ExternalProject copies the
       # source tree.  This prevents make from requiring Autoconf, Autoheader,
-      # or Automake from the host.
-      CONFIGURE_COMMAND ${CMAKE_COMMAND};-E;touch_nocreate;${BISON_SRC_DIR}/configure;${BISON_SRC_DIR}/lib/config.in.h;${BISON_SRC_DIR}/Makefile.in
+      # or Automake from the host.  The other outputs depend on aclocal.m4, so
+      # it must be touched first.
+      CONFIGURE_COMMAND ${CMAKE_COMMAND};-E;touch_nocreate;${BISON_SRC_DIR}/aclocal.m4;${BISON_SRC_DIR}/configure;${BISON_SRC_DIR}/lib/config.in.h;${BISON_SRC_DIR}/Makefile.in
       # Directory staging can give grammar inputs and their shipped outputs
       # identical timestamps.  Keep the bootstrap build from trying to run the
-      # not-yet-built Bison executable to regenerate its own parser.
+      # not-yet-built Bison executable to regenerate its own parser, or gperf
+      # to regenerate the iconv tables.
       COMMAND ${CMAKE_COMMAND} -E touch_nocreate ${BISON_GENERATED_SOURCES}
       # The release checkout includes generated Info documentation.  Do not
       # require host Texinfo when staging changes file timestamp ordering.
+      # bison.info depends on the other files, so it must be touched last.
       COMMAND ${CMAKE_COMMAND} -E env ${BISON_CONFIGURE_ENV} ${BISON_SRC_DIR}/configure --prefix=${CMAKE_NOBUNDLE_INSTALL_PREFIX}
-      COMMAND ${CMAKE_COMMAND} -E touch_nocreate ${BISON_SRC_DIR}/doc/bison.info
+      COMMAND ${CMAKE_COMMAND} -E touch_nocreate
+        ${BISON_SRC_DIR}/doc/stamp-vti
+        ${BISON_SRC_DIR}/doc/version.texi
+        ${BISON_SRC_DIR}/doc/cross-options.texi
+        ${BISON_SRC_DIR}/doc/bison.info
       BUILD_COMMAND ${BEXT_MAKE_COMMAND} -j${pcnt}
       INSTALL_COMMAND ${BEXT_MAKE_COMMAND} -j1 install
       DEPENDS ${ZLIB_TARGET}
