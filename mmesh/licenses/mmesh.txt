@@ -1,7 +1,7 @@
 The majority of the files in this repository are under the following
 license:
 
-Copyright (c) 2007-2023 Alexis Naveros.
+Copyright (c) 2007-2027 Alexis Naveros.
 Portions developed under contract to the SURVICE Engineering Company.
 
 This software is provided 'as-is', without any express or implied
@@ -23,6 +23,6 @@ misrepresented as being the original software.
 
 cchash.h is as follows:
 
-Copyright (c) 2022-2023 Alexis Naveros.
+Copyright (c) 2022-2027 Alexis Naveros.
 Feel free to use however you want.
 
